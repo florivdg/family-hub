@@ -25,8 +25,7 @@ const item = computed(() =>
   fresh
     ? draft.value
     : items.value.find(
-        (i) =>
-          String(i.id) === route.params.id && !i.shopping && !!i.day === event,
+        (i) => String(i.id) === route.params.id && !!i.day === event,
       ),
 );
 onMounted(() => {

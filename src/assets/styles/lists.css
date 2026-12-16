@@ -65,29 +65,10 @@ button:disabled {
 .due:focus-within {
   outline: 2px solid var(--accent);
 }
-.quantity {
-  display: flex;
-  gap: 4px;
-  align-items: center;
-  font-size: 14px;
-  background: var(--soft);
-  border-radius: 18px;
-}
-.quantity button,
 .options {
   width: 32px;
   height: 36px;
   color: var(--accent);
-}
-.quantity button svg {
-  max-width: 16px;
-}
-.shopping .check {
-  height: 26px;
-  width: 26px;
-}
-.shopping h3 {
-  margin: 12px 0 0;
 }
 .done .check {
   animation: pop 0.25s ease-out;

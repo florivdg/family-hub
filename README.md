@@ -12,6 +12,17 @@ bun run dev
 lokal prüfen. Für direkte Aufrufe wie `/aufgaben/6` muss der Webserver bei
 unbekannten Pfaden `index.html` ausliefern (History-Modus).
 
+## Kinderansicht
+
+Im Kalender öffnet „Kinderansicht“ die Wochenübersicht unter `/kinder`.
+Sie zeigt die Termine von Montag bis Sonntag. „Heute“ führt zur aktuellen
+Woche zurück. Bei einem Datumswechsel aktualisiert sich die Ansicht automatisch.
+Die Termine bleiben lokal im jeweiligen Browser. Es gibt keine Synchronisierung
+zwischen Geräten.
+
+Die Bilder der Aktivitäten stammen aus [Fluent Emoji](https://github.com/microsoft/fluentui-emoji)
+von Microsoft ([MIT-Lizenz](public/week/LICENSE.txt)).
+
 ## Orientierung im Code
 
 `src/main.js` startet die App. `src/App.vue` verbindet Navigation, aktuelle
@@ -25,10 +36,9 @@ Seite, Detailbereich und Hinweise. `@/` verweist auf `src/`.
 | `composables/` | Reaktive Logik für Kalender, Datum und Seitenpanel |
 | `stores/` | Gemeinsamer Zustand und Aktionen für Einträge, Familie, Chat und UI |
 | `data/` | Beispieldaten, Laden und Migration gespeicherter Einträge |
-| `utils/` | Datumsfunktionen und Einkaufskategorien ohne Vue-Abhängigkeit |
+| `utils/` | Datumsfunktionen ohne Vue-Abhängigkeit |
 | `assets/styles/` | Globale Styles, eingebunden über `main.css` |
 
-Aufgaben und Einkauf nutzen beide `components/items/ItemChecklist.vue`.
-Der Router setzt für den Einkauf das Prop `shopping`. Die Startseite nutzt
-`preview` für die Kurzansicht. `PipChat.vue` ist sowohl unter `/pip` als auch
-im Seitenpanel verfügbar.
+Die Startseite nutzt `components/items/ItemChecklist.vue` mit dem Prop
+`preview` für die Kurzansicht der Aufgaben. `PipChat.vue` ist sowohl unter
+`/pip` als auch im Seitenpanel verfügbar.

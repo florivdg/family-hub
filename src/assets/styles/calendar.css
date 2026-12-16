@@ -139,3 +139,12 @@
 .appointment.chosen {
   outline: 2px solid var(--accent);
 }
+.kids-link {
+  margin-left: auto;
+  padding: 6px 16px 6px 9px;
+  font-weight: 700;
+}
+.kids-link:hover {
+  background: var(--accent);
+  color: var(--contrast);
+}

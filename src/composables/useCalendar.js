@@ -3,7 +3,7 @@ import { useRoute, useRouter } from "vue-router";
 import { useDay } from "./useDay";
 import { family } from "@/stores/family";
 import { schedule } from "@/stores/items";
-import { today, shift, dateLabel, dayKey } from "@/utils/dates";
+import { today, shift, dateLabel, dayKey, monday } from "@/utils/dates";
 export function useCalendar() {
   const route = useRoute(),
     router = useRouter();
@@ -28,9 +28,6 @@ export function useCalendar() {
         ? changeMonth(n)
         : shift(day.value, n * (mode.value === "Woche" ? 7 : 1)),
     );
-  }
-  function monday(d) {
-    return shift(d, -((new Date(d + "T12:00").getDay() + 6) % 7));
   }
   const days = computed(() => {
     const month = mode.value === "Monat";

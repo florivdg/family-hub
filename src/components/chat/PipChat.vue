@@ -16,7 +16,6 @@ const { day } = useDay();
 const prompts = computed(
   () =>
     ({
-      Einkauf: ["Einkaufsliste", "Abendessen"],
       Kalender: ["Tagesplan", "Morgen"],
       Aufgaben: ["Offene Aufgaben", "Tagesplan"],
     })[route.name] ?? ["Tagesplan", "Offene Aufgaben", "Abendessen"],

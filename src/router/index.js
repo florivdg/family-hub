@@ -8,6 +8,12 @@ const router = createRouter({
   linkExactActiveClass: "active",
   routes: [
     { path: "/", name: "Start", component: HomeView },
+    {
+      path: "/kinder",
+      name: "Kinderkalender",
+      component: () => import("@/views/KidsWeekView.vue"),
+      meta: { standalone: true },
+    },
     { path: "/kalender", name: "Kalender", component: CalendarView },
     {
       path: "/kalender/termin/:id",
@@ -26,12 +32,6 @@ const router = createRouter({
       path: "/einstellungen",
       name: "Einstellungen",
       component: () => import("@/views/SettingsView.vue"),
-    },
-    {
-      path: "/einkauf",
-      name: "Einkauf",
-      component: ItemChecklist,
-      props: { shopping: true },
     },
     { path: "/:pathMatch(.*)*", redirect: "/" },
   ],

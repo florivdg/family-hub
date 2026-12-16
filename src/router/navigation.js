@@ -1,5 +1,4 @@
 export function detail(item) {
-  if (item.shopping) return "/einkauf";
   return item.day
     ? { path: `/kalender/termin/${item.id}`, query: { datum: item.day } }
     : `/aufgaben/${item.id}`;

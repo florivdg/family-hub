@@ -38,7 +38,6 @@ function submit() {
         >Termin erstellen</RouterLink
       >
       <RouterLink to="/aufgaben/neu">Aufgabe erstellen</RouterLink>
-      <RouterLink to="/einkauf?neu=1">Artikel hinzufügen</RouterLink>
     </BasePopover>
     <input
       v-model="text"

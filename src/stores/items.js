@@ -10,20 +10,10 @@ export const schedule = (day) =>
   items.value
     .filter((item) => item.day === day)
     .sort((a, b) => a.time.localeCompare(b.time));
-export const tasks = (shopping = false) =>
-  items.value.filter((item) => !item.day && !!item.shopping === shopping);
+export const tasks = () => items.value.filter((item) => !item.day);
 
 export function addItem(item) {
   items.value.unshift({ ...item, id: Date.now() });
-}
-export function addListItem(title, shopping) {
-  const match =
-    shopping &&
-    tasks(true).find((i) => i.title.toLowerCase() === title.toLowerCase());
-  if (match) {
-    match.qty = match.done ? 1 : (match.qty || 1) + 1;
-    match.done = false;
-  } else addItem({ title, shopping, person: 0, qty: 1 });
 }
 export function moveEvent(item, day, time) {
   const previous = { day: item.day, time: item.time };
@@ -40,7 +30,7 @@ export function removeItem(item) {
 
 export function toggle(item) {
   item.done = !item.done;
-  if (item.done && !item.shopping) {
+  if (item.done) {
     celebrate();
     notify(
       tasks().every((i) => i.done)

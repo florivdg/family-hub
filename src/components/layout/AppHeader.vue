@@ -4,7 +4,6 @@ import {
   House,
   CalendarDays,
   CircleCheckBig,
-  ShoppingBasket,
   Bell,
   ChevronDown,
   Users,
@@ -24,7 +23,6 @@ const navigation = {
   Start: House,
   Kalender: CalendarDays,
   Aufgaben: CircleCheckBig,
-  Einkauf: ShoppingBasket,
 };
 const unread = ref(true);
 </script>

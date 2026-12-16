@@ -10,44 +10,54 @@ import PipMascot from "@/components/chat/PipMascot.vue";
 const { section, panel, closePanel } = useWorkspace();
 </script>
 <template>
-  <AppHeader :section="section" />
-  <div class="workspace" :class="{ split: panel }">
-    <main :class="{ calendar: section === 'Kalender' }">
-      <div v-if="!['Start', 'Pip'].includes(section)" class="heading page">
-        <h1>{{ section }}</h1>
-      </div>
-      <div
-        :class="{ single: !['Start', 'Pip'].includes(section) }"
-        :key="section"
-        class="view"
+  <RouterView v-if="$route.meta.standalone" />
+  <template v-else>
+    <AppHeader :section="section" />
+    <div class="workspace" :class="{ split: panel }">
+      <main :class="{ calendar: section === 'Kalender' }">
+        <div v-if="!['Start', 'Pip'].includes(section)" class="heading page">
+          <h1>{{ section }}</h1>
+          <RouterLink
+            v-if="section === 'Kalender'"
+            class="pill kids-link"
+            to="/kinder"
+          >
+            <img src="/pip.webp" width="32" height="32" alt="" /> Kinderansicht
+          </RouterLink>
+        </div>
+        <div
+          :class="{ single: !['Start', 'Pip'].includes(section) }"
+          :key="section"
+          class="view"
+        >
+          <RouterView />
+        </div>
+      </main>
+      <aside
+        v-if="panel"
+        class="drawer"
+        :aria-label="$route.params.id ? 'Details' : 'Chat mit Pip'"
       >
-        <RouterView />
-      </div>
-    </main>
-    <aside
-      v-if="panel"
-      class="drawer"
-      :aria-label="$route.params.id ? 'Details' : 'Chat mit Pip'"
-    >
-      <div class="heading">
-        <button class="circle" aria-label="Schließen" @click="closePanel">
-          <ArrowLeft class="mobile" /><X class="desktop" />
-        </button>
-      </div>
-      <ItemDetails
-        v-if="$route.params.id"
-        :key="$route.path"
-        @close="closePanel"
+        <div class="heading">
+          <button class="circle" aria-label="Schließen" @click="closePanel">
+            <ArrowLeft class="mobile" /><X class="desktop" />
+          </button>
+        </div>
+        <ItemDetails
+          v-if="$route.params.id"
+          :key="$route.path"
+          @close="closePanel"
+        />
+        <PipChat v-else compact />
+      </aside>
+      <PipMascot
+        v-else-if="!['Start', 'Pip'].includes(section)"
+        class="floating"
+        :class="{ happy }"
+        @click="$router.push({ query: { ...$route.query, pip: 'offen' } })"
       />
-      <PipChat v-else compact />
-    </aside>
-    <PipMascot
-      v-else-if="!['Start', 'Pip'].includes(section)"
-      class="floating"
-      :class="{ happy }"
-      @click="$router.push({ query: { ...$route.query, pip: 'offen' } })"
-    />
-  </div>
+    </div>
 
-  <AppToast />
+    <AppToast />
+  </template>
 </template>

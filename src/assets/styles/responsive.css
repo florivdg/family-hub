@@ -75,13 +75,6 @@
   .single .row.task {
     gap: 7px;
   }
-  .single .shopping .row.task {
-    flex-wrap: wrap;
-  }
-  .shopping .label {
-    min-width: 74px;
-  }
-  .quantity button,
   .options {
     width: 26px;
   }
