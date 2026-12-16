@@ -1,0 +1,141 @@
+.calendar-tools,
+.filters,
+.segments {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.calendar-tools {
+  justify-content: space-between;
+  margin-bottom: 24px;
+}
+.segments {
+  border-radius: 22px;
+  padding: 4px;
+  background: var(--soft);
+}
+.segments button,
+.filters button {
+  padding: 7px 12px;
+  border-radius: 20px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.segments .selected,
+.filters .selected {
+  color: var(--accent);
+}
+.filters button:not(:first-child) {
+  padding: 0;
+  border: 2px solid var(--person);
+}
+.filters button.selected:not(:first-child) {
+  box-shadow: 0 0 0 3px var(--tint);
+}
+.calendar .heading {
+  flex-wrap: wrap;
+}
+.picker {
+  margin: 10px 0 16px;
+}
+.picker input {
+  margin: 0;
+}
+.month,
+.hour,
+.week-head {
+  display: grid;
+  grid-template-columns: 52px repeat(var(--cols), minmax(0, 1fr));
+}
+.month {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.month strong {
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+  padding: 10px 0;
+}
+.cell {
+  min-width: 0;
+  border-top: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  padding: 3px;
+  gap: 2px;
+}
+.month .cell {
+  min-height: 96px;
+}
+.faded {
+  opacity: 0.55;
+}
+.daynum {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  font-size: 14px;
+}
+.slot {
+  flex: 1;
+  min-height: 14px;
+  color: var(--accent);
+  border-radius: 8px;
+}
+.slot svg {
+  opacity: 0;
+  max-height: 14px;
+}
+.slot:is(:hover, :focus-visible) {
+  background: var(--soft);
+}
+.slot:is(:hover, :focus-visible) svg {
+  opacity: 1;
+}
+.appointment {
+  display: block;
+  font-size: 13px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--person) 16%, var(--surface));
+  border-left: 3px solid var(--person);
+  padding: 6px;
+  overflow-wrap: anywhere;
+}
+.month .appointment {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.timeline {
+  max-height: 60vh;
+  overflow: auto;
+  position: relative;
+  overscroll-behavior: contain;
+}
+.week .hours {
+  min-width: 690px;
+}
+.week-head {
+  background: var(--surface);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  font-size: 13px;
+  min-height: 42px;
+}
+.hour {
+  min-height: 58px;
+}
+.hour small {
+  font-size: 13px;
+}
+.timeline:not(.week) .appointment {
+  display: flex;
+  justify-content: start;
+  font-size: 15px;
+}
+.appointment.chosen {
+  outline: 2px solid var(--accent);
+}

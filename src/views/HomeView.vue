@@ -1,0 +1,29 @@
+<script setup>
+import { computed } from "vue";
+import { schedule, tasks } from "@/stores/items";
+import { today } from "@/utils/dates";
+import { family } from "@/stores/family";
+import { happy } from "@/stores/ui";
+import PipMascot from "@/components/chat/PipMascot.vue";
+import ChatComposer from "@/components/chat/ChatComposer.vue";
+import AgendaPreview from "@/components/calendar/AgendaPreview.vue";
+import ItemChecklist from "@/components/items/ItemChecklist.vue";
+import { openChat } from "@/router/navigation";
+const hour = new Date().getHours();
+const greeting =
+  hour < 11 ? "Guten Morgen" : hour < 18 ? "Hallo" : "Guten Abend";
+const count = computed(() => schedule(today).length);
+const pending = computed(() => tasks().filter((i) => !i.done).length);
+</script>
+<template>
+  <section class="welcome">
+    <PipMascot :class="{ happy }" @click="openChat($router)" />
+    <h1>{{ greeting }}, {{ family[0] }}!</h1>
+    <p>
+      Heute: {{ count }} {{ count === 1 ? "Termin" : "Termine" }} und
+      {{ pending }} {{ pending === 1 ? "offene Aufgabe" : "offene Aufgaben" }}
+    </p>
+    <ChatComposer />
+  </section>
+  <div class="grid"><AgendaPreview /><ItemChecklist preview /></div>
+</template>

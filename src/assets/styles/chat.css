@@ -1,0 +1,104 @@
+.pip.happy {
+  animation: cheer 0.7s ease;
+}
+@keyframes cheer {
+  30% {
+    transform: translateY(-15px) rotate(10deg);
+  }
+  70% {
+    transform: rotate(-8deg);
+  }
+}
+.pip.floating {
+  position: fixed;
+  bottom: 32px;
+  right: 4%;
+  width: 68px;
+  margin: 0;
+  z-index: 2;
+}
+.floating i,
+.chat-head i {
+  display: none;
+}
+.conversation {
+  display: flex;
+  flex-direction: column;
+  margin: auto;
+  width: min(680px, 100%);
+  height: calc(100dvh - 156px);
+  min-height: 410px;
+}
+.chat-head {
+  position: relative;
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: 24px;
+}
+.chat-head .circle {
+  position: absolute;
+  left: 0;
+}
+.chat-head .pip {
+  width: 66px;
+  margin: 0;
+  animation: appear 0.25s;
+}
+.welcome .pip,
+.conversation .pip {
+  view-transition-name: pip;
+}
+.welcome .composer,
+.conversation .composer {
+  view-transition-name: composer;
+}
+::view-transition-group(pip),
+::view-transition-group(composer) {
+  animation-duration: 0.36s;
+}
+.conversation .thread {
+  max-height: none;
+  flex: 1;
+  overflow: auto;
+  padding-right: 6px;
+}
+.conversation .composer {
+  width: 100%;
+  max-width: none;
+}
+.drawer .conversation {
+  height: 100%;
+  min-height: 330px;
+}
+.drawer .composer {
+  gap: 8px;
+  padding: 6px;
+}
+.drawer .composer .circle {
+  height: 35px;
+  width: 35px;
+}
+.drawer .composer input {
+  font-size: 15px;
+}
+.answer {
+  width: fit-content;
+  max-width: 100%;
+  min-width: 65%;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 0 14px;
+  margin: 0 0 18px;
+}
+.answer .row {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.answer small {
+  white-space: nowrap;
+}
+.answer .more {
+  height: 42px;
+}

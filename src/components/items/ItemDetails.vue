@@ -1,0 +1,124 @@
+<script setup>
+import { computed, ref, onMounted } from "vue";
+import { useRoute } from "vue-router";
+import { Trash2, Check } from "@lucide/vue";
+import { items, addItem, eventIcons, removeItem, toggle } from "@/stores/items";
+import { family } from "@/stores/family";
+import { notify } from "@/stores/ui";
+import { useDay } from "@/composables/useDay";
+import MemberPicker from "@/components/family/MemberPicker.vue";
+const route = useRoute(),
+  emit = defineEmits(["close"]);
+const { day } = useDay();
+const event = route.name === "Termin",
+  fresh = route.params.id === "neu";
+const kind = event ? "Termin" : "Aufgabe";
+const title = ref();
+const draft = ref({
+  title: "",
+  person: family[route.query.person] ? Number(route.query.person) : 0,
+  ...(event
+    ? { day: day.value, time: route.query.zeit || "09:00", emoji: "📅" }
+    : {}),
+});
+const item = computed(() =>
+  fresh
+    ? draft.value
+    : items.value.find(
+        (i) =>
+          String(i.id) === route.params.id && !i.shopping && !!i.day === event,
+      ),
+);
+onMounted(() => {
+  if (fresh) title.value?.focus();
+});
+function save() {
+  item.value.title = title.value.value.trim();
+  if (fresh) {
+    if (!draft.value.title.trim()) return;
+    addItem(draft.value);
+    notify(kind + " erstellt");
+  }
+  emit("close", item.value.day);
+}
+function erase() {
+  removeItem(item.value);
+  emit("close");
+}
+function change(e, key) {
+  const val = e.target.value.trim();
+  if (val || fresh) item.value[key] = val;
+  else e.target.value = item.value[key];
+}
+</script>
+<template>
+  <form v-if="item" class="editor" @submit.prevent="save">
+    <h2>{{ kind }}{{ fresh ? " erstellen" : "" }}</h2>
+    <label
+      >Titel<input
+        ref="title"
+        :value="item.title"
+        required
+        pattern=".*\S.*"
+        @change="change($event, 'title')"
+        @input="
+          (fresh || $event.target.value.trim()) &&
+          (item.title = $event.target.value)
+        "
+    /></label>
+    <template v-if="event">
+      <div class="choices">
+        <button
+          v-for="icon in eventIcons"
+          :key="icon"
+          type="button"
+          :class="{ selected: item.emoji === icon }"
+          @click="item.emoji = icon"
+        >
+          {{ icon }}
+        </button>
+      </div>
+      <label
+        >Datum<input
+          type="date"
+          required
+          :value="item.day"
+          @change="change($event, 'day')"
+      /></label>
+      <label
+        >Uhrzeit<input
+          type="time"
+          required
+          :value="item.time"
+          @change="change($event, 'time')"
+      /></label>
+    </template>
+    <template v-else>
+      <button
+        type="button"
+        class="row task"
+        :class="{ done: item.done }"
+        @click="toggle(item)"
+      >
+        <span class="check"><Check v-if="item.done" /></span
+        >{{ item.done ? "Erledigt" : "Als erledigt markieren" }}
+      </button>
+      <label>Fällig am<input type="date" v-model="item.due" /></label>
+    </template>
+    <div class="row">Zuständig <MemberPicker v-model="item.person" full /></div>
+    <label
+      >Notizen<textarea
+        v-model="item.notes"
+        rows="4"
+        placeholder="Notiz hinzufügen …"
+      />
+    </label>
+    <button class="pill primary">
+      {{ fresh ? kind + " erstellen" : "Fertig" }}
+    </button>
+    <button type="button" v-if="!fresh" @click="erase">
+      <Trash2 /> Löschen
+    </button>
+  </form>
+  <p v-else>Eintrag nicht gefunden.</p>
+</template>

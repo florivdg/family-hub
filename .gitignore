@@ -1,0 +1,26 @@
+# Dependencies and build output
+node_modules/
+dist/
+dist-ssr/
+.vite/
+
+# Tests, analysis and logs
+.playwright-cli/
+.fallow/
+playwright-report/
+test-results/
+coverage/
+*.log
+
+# Local configuration
+.env
+.env.*
+!.env.example
+*.local
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp

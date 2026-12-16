@@ -1,0 +1,110 @@
+@media (max-width: 1050px) {
+  .split main {
+    width: calc(100% - 360px);
+  }
+  .drawer {
+    width: 340px;
+    padding: 16px;
+  }
+  .drawer .choices button {
+    padding: 3px;
+  }
+  .split .single .row.task {
+    gap: 6px;
+  }
+  .pip.floating {
+    bottom: 15px;
+    right: 15px;
+    width: 54px;
+  }
+  .workspace main {
+    padding-bottom: 95px;
+  }
+}
+@media (max-width: 760px) {
+  body:has(.split) header {
+    display: none;
+  }
+  .desktop,
+  .split main {
+    display: none;
+  }
+  .mobile {
+    display: block;
+  }
+  .workspace .drawer {
+    position: fixed;
+    inset: 0;
+    z-index: 5;
+    height: 100dvh;
+    width: 100%;
+    margin: 0;
+    border: none;
+    border-radius: 0;
+    padding: 76px 20px 24px;
+  }
+  .drawer .heading {
+    left: 18px;
+    right: auto;
+  }
+  .workspace main {
+    padding-bottom: 145px;
+  }
+  .workspace .calendar {
+    width: 96%;
+    max-width: none;
+  }
+  .calendar article {
+    padding-inline: 10px;
+  }
+  .segments button {
+    padding: 7px 10px;
+  }
+  .calendar-tools {
+    gap: 14px;
+    margin-bottom: 16px;
+  }
+  .month .cell {
+    min-height: 75px;
+    padding: 2px;
+  }
+  .month .appointment {
+    font-size: 11px;
+    padding: 3px 1px;
+  }
+  .single .row.task {
+    gap: 7px;
+  }
+  .single .shopping .row.task {
+    flex-wrap: wrap;
+  }
+  .shopping .label {
+    min-width: 74px;
+  }
+  .quantity button,
+  .options {
+    width: 26px;
+  }
+  .single .task .assign {
+    max-width: 56px;
+  }
+  .single .task .assign .avatars img:not(:first-child) {
+    margin-left: -19px;
+  }
+  .toast {
+    bottom: 90px;
+  }
+  .pip.floating {
+    bottom: 88px;
+  }
+  .conversation {
+    height: calc(100dvh - 164px);
+  }
+  .workspace:has(.conversation) main {
+    padding-bottom: 90px;
+  }
+  .quick .pill {
+    padding: 9px;
+    font-size: 13px;
+  }
+}
