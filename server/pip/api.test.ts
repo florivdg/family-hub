@@ -49,32 +49,25 @@ test("submission deduplication, single approval and durable file retrieval", asy
         new Map(),
         [],
       ),
-      files: [
-        { name: "Pip.pdf", bytes: new TextEncoder().encode("%PDF-test") },
-      ],
+      files: [{ name: "Pip.pdf", bytes: new TextEncoder().encode("%PDF-test") }],
     };
   };
   const api = as(pipApi(db, services, run));
   const input = turn();
-  for (let i = 0; i < 2; i++)
-    expect((await api(request("", input))).status).toBe(202);
+  for (let i = 0; i < 2; i++) expect((await api(request("", input))).status).toBe(202);
   expect(calls).toBe(1);
   expect((await readWeek(services, day)).events).toHaveLength(0);
   const path = "/" + input.id + "/decision";
   const results = await Promise.all(
     [true, true].map((confirm) => api(request(path, { confirm }))),
   );
-  expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+  expect(results.map((r) => r.status).sort((a, b) => a - b)).toEqual([200, 409]);
   expect((await readWeek(services, day)).events).toHaveLength(1);
   const reopen = as(pipApi(db, services));
-  const chat = (await (
-    await reopen(request("/threads/" + thread))
-  ).json()) as any;
+  const chat = (await (await reopen(request("/threads/" + thread))).json()) as any;
   expect(chat.messages[1].proposal.state).toBe("confirmed");
   expect(chat.messages[1].proposal.body).toBeUndefined();
-  const file = await reopen(
-    new Request("http://kinly" + chat.messages[1].files[0].url),
-  );
+  const file = await reopen(new Request("http://kinly" + chat.messages[1].files[0].url));
   expect(await file.text()).toBe("%PDF-test");
   expect((await reopen(request("", turn()))).status).toBe(503);
   expect(
@@ -128,9 +121,7 @@ test("restart marks interrupted work as failed without replay", async () => {
   await api(request("", turn()));
   expect((await api(request("", turn()))).status).toBe(409);
   const reopen = as(pipApi(db, services));
-  const result = (await (
-    await reopen(request("/threads/" + thread))
-  ).json()) as any;
+  const result = (await (await reopen(request("/threads/" + thread))).json()) as any;
   expect(result.messages[1].status).toBe("error");
   db.close();
 });
@@ -154,33 +145,24 @@ test("legacy messages and downloads stay private until assigned once", async () 
   expect(
     (
       await a(
-        new Request(
-          "http://kinly/api/pip/files/00000000-0000-0000-0000-000000000000",
-        ),
+        new Request("http://kinly/api/pip/files/00000000-0000-0000-0000-000000000000"),
       )
     ).status,
   ).toBe(404);
-  expect(
-    db.query("SELECT owner FROM pip_turns WHERE id='legacy'").get(),
-  ).toEqual({ owner: null });
+  expect(db.query("SELECT owner FROM pip_turns WHERE id='legacy'").get()).toEqual({
+    owner: null,
+  });
   db.run("UPDATE pip_turns SET files=? WHERE id='legacy'", [
-    JSON.stringify([
-      { url: "/api/pip/files/00000000-0000-0000-0000-000000000000" },
-    ]),
+    JSON.stringify([{ url: "/api/pip/files/00000000-0000-0000-0000-000000000000" }]),
   ]);
   expect(importLegacyChat(db, A)).toBe(1);
   expect(importLegacyChat(db, B)).toBe(0);
   const old = (await json(a(request("")))).threads.find(
     (t: { title: string }) => t.title === "Bisheriger Chat",
   );
-  expect((await json(a(request("/threads/" + old.id)))).messages).toHaveLength(
-    2,
-  );
-  expect((await json(b(request("/threads/" + old.id)))).messages).toHaveLength(
-    0,
-  );
-  const legacyFile =
-    "http://kinly/api/pip/files/00000000-0000-0000-0000-000000000000";
+  expect((await json(a(request("/threads/" + old.id)))).messages).toHaveLength(2);
+  expect((await json(b(request("/threads/" + old.id)))).messages).toHaveLength(0);
+  const legacyFile = "http://kinly/api/pip/files/00000000-0000-0000-0000-000000000000";
   expect((await a(new Request(legacyFile))).status).toBe(200);
   expect((await b(new Request(legacyFile))).status).toBe(404);
   db.close();
@@ -189,10 +171,7 @@ test("legacy messages and downloads stay private until assigned once", async () 
 test("threads, decisions and downloads stay private per parent", async () => {
   const { db, services } = setup();
   const jobs: any[] = [];
-  const change = planTask(
-    { title: "Privat", action: "create" },
-    await home(services),
-  );
+  const change = planTask({ title: "Privat", action: "create" }, await home(services));
   const raw = pipApi(db, services, async (job) => {
     jobs.push(job);
     return {
@@ -218,24 +197,22 @@ test("threads, decisions and downloads stay private per parent", async () => {
   // B sees nothing of A and cannot write into A's thread or reuse its ids.
   expect((await json(b(request("")))).threads).toEqual([]);
   expect((await json(b(request("/threads/" + t1)))).messages).toEqual([]);
-  expect((await b(request("", { ...turn(t1), message: "Hack" }))).status).toBe(
-    404,
+  expect((await b(request("", { ...turn(t1), message: "Hack" }))).status).toBe(404);
+  expect((await b(request("", { ...first, thread: crypto.randomUUID() }))).status).toBe(
+    409,
   );
-  expect(
-    (await b(request("", { ...first, thread: crypto.randomUUID() }))).status,
-  ).toBe(409);
-  expect(
-    (await b(request("/" + first.id + "/decision", { confirm: true }))).status,
-  ).toBe(409);
+  expect((await b(request("/" + first.id + "/decision", { confirm: true }))).status).toBe(
+    409,
+  );
   expect((await home(services)).tasks).toHaveLength(0);
   const own = await json(a(request("/threads/" + t1)));
   expect(own.messages[1].body).toBe("OK Eins");
   const fileUrl = "http://kinly" + own.messages[1].files[0].url;
   expect((await b(new Request(fileUrl))).status).toBe(404);
   expect((await a(new Request(fileUrl))).status).toBe(200);
-  expect(
-    (await a(request("/" + first.id + "/decision", { confirm: true }))).status,
-  ).toBe(200);
+  expect((await a(request("/" + first.id + "/decision", { confirm: true }))).status).toBe(
+    200,
+  );
   db.close();
 });
 test("old messages beyond one page can be reopened", async () => {
@@ -254,10 +231,94 @@ test("old messages beyond one page can be reopened", async () => {
     await api(request("/threads/" + t + "?before=" + first.cursor))
   ).json()) as any;
   expect(
-    older.messages
-      .map((m: any) => m.body)
-      .filter((b: string, i: number) => i % 2 === 0),
+    older.messages.map((m: any) => m.body).filter((b: string, i: number) => i % 2 === 0),
   ).toEqual(["M0", "M1", "M2", "M3", "M4"]);
   expect(older.more).toBe(false);
+  db.close();
+});
+
+const manage = (id: string, title?: unknown) =>
+  new Request("http://kinly/api/pip/threads/" + id, {
+    method: title === undefined ? "DELETE" : "PATCH",
+    headers: { "X-Kinly": "pip" },
+    body: title === undefined ? undefined : JSON.stringify({ title }),
+  });
+
+test("only the owner can rename a saved chat, including while Pip is offline", async () => {
+  const { db, services } = setup();
+  const api = as(pipApi(db, services, async () => ({ body: "Antwort" })));
+  await api(request("", turn()));
+  const raw = pipApi(db, services);
+  const a = as(raw);
+  const b = as(raw, B);
+  const path = "/threads/" + thread;
+  for (const method of ["PATCH", "DELETE"]) {
+    const unmarked = new Request("http://kinly/api/pip" + path, { method });
+    expect((await a(unmarked)).status).toBe(403);
+  }
+  expect((await b(manage(thread, "Fremd"))).status).toBe(404);
+  expect((await b(manage(thread))).status).toBe(404);
+  for (const title of ["  ", "x".repeat(81), null, 2])
+    expect((await a(manage(thread, title))).status).toBe(400);
+  expect((await json(a(request(path)))).title).toBe("Plan");
+  const saved = await json(a(manage(thread, "  Unser \n Urlaub  ")));
+  expect(saved).toMatchObject({ id: thread, title: "Unser Urlaub" });
+  expect((await json(a(request(path)))).messages).toHaveLength(2);
+  expect((await json(a(request("")))).threads).toEqual([saved]);
+  expect((await json(b(request("/threads")))).threads).toEqual([]);
+  expect((await a(request(""))).headers.get("Cache-Control")).toContain("no-store");
+  db.close();
+});
+
+test("deletion clears decisions and linked downloads only for the target chat", async () => {
+  const { db, services } = setup();
+  const change = planTask({ title: "Privat", action: "create" }, await home(services));
+  const raw = pipApi(db, services, async () => ({
+    body: "OK",
+    change,
+    files: [{ name: "Plan.pdf", bytes: new Uint8Array([1]) }],
+  }));
+  const a = as(raw);
+  const b = as(raw, B);
+  const first = turn();
+  const other = crypto.randomUUID();
+  const foreign = crypto.randomUUID();
+  const add = async (api: typeof a, input: ReturnType<typeof turn>) => {
+    await api(request("", input));
+    const page = await json(api(request("/threads/" + input.thread)));
+    const file = page.messages.at(-1).files[0].url;
+    return () => api(new Request("http://kinly" + file));
+  };
+  const file = await add(a, first);
+  const secondFile = await add(a, turn());
+  const kept = await add(a, turn(other));
+  const privateFile = await add(b, turn(foreign));
+  const path = "/" + first.id + "/decision";
+  expect((await b(manage(thread))).status).toBe(404);
+  expect((await file()).status).toBe(200);
+  expect((await a(manage(thread))).status).toBe(204);
+  expect((await a(manage(thread))).status).toBe(404);
+  expect((await a(manage(thread, "Neu"))).status).toBe(404);
+  expect((await json(a(request("/threads/" + thread)))).messages).toEqual([]);
+  expect((await json(a(request("")))).threads).toMatchObject([{ id: other }]);
+  expect((await json(b(request("")))).threads).toMatchObject([{ id: foreign }]);
+  expect((await a(request(path, { confirm: true }))).status).toBe(409);
+  expect((await home(services)).tasks).toHaveLength(0);
+  expect((await file()).status).toBe(404);
+  expect((await secondFile()).status).toBe(404);
+  expect((await kept()).status).toBe(200);
+  expect((await privateFile()).status).toBe(200);
+  db.close();
+});
+
+test("cannot delete in-flight replies or approvals", async () => {
+  const { db, services } = setup();
+  const api = as(pipApi(db, services, () => new Promise(() => {})));
+  await api(request("", turn()));
+  expect((await api(manage(thread))).status).toBe(409);
+  db.run("UPDATE pip_turns SET status='done', decision='applying'");
+  expect((await api(manage(thread))).status).toBe(409);
+  db.run("UPDATE pip_turns SET decision='confirmed'");
+  expect((await api(manage(thread))).status).toBe(204);
   db.close();
 });

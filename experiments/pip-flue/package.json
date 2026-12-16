@@ -22,5 +22,9 @@
     "check": "tsc && bun evaluate.ts && PIP_SLIDES=1 bun evaluate.ts",
     "check:cache": "bun cache.ts",
     "live": "bun evaluate.ts --live"
+  },
+  "overrides": {
+    "image-size": "2.4.0",
+    "@modelcontextprotocol/client": "2.5.0"
   }
 }

@@ -14,6 +14,8 @@ import { currentParent } from "@/stores/session";
 import { notify } from "@/stores/ui";
 
 const POLL = 1500;
+const errorText = (error) =>
+  error instanceof Error ? error.message : "Pip ist gerade nicht erreichbar.";
 
 function demoChat() {
   return {
@@ -42,9 +44,7 @@ function demoChat() {
 function useThreads() {
   const cache = useQueryCache();
   const parent = computed(() => currentParent.value?.id ?? null);
-  const thread = computed(() =>
-    parent.value ? activeThread(parent.value).value : null,
-  );
+  const thread = computed(() => (parent.value ? activeThread(parent.value).value : null));
   const listKey = () => ["pip", parent.value, "threads"];
   const threadKey = (id = thread.value) => ["pip", parent.value, "thread", id];
 
@@ -77,14 +77,12 @@ function keepDisplaced(older, page, previous) {
     !page.messages.length
   )
     return;
-  const displaced = previous.messages.findIndex(
-    (m) => m.id === page.messages[0].id,
-  );
-  if (displaced > 0)
-    older.messages.push(...previous.messages.slice(0, displaced));
+  const displaced = previous.messages.findIndex((m) => m.id === page.messages[0].id);
+  if (displaced > 0) older.messages.push(...previous.messages.slice(0, displaced));
 }
 function useHistory({ thread, latest }) {
   // Older pages of the open thread, loaded on demand.
+  /** @type {import("vue").Ref<{thread:string|null, messages: Array<{id:string, proposal?:{state:string}}>, more:boolean|null, cursor:number|null}>} */
   const older = ref({ thread: null, messages: [], more: null, cursor: null });
   const loadingOlder = ref(false);
   watch(thread, () => {
@@ -96,9 +94,7 @@ function useHistory({ thread, latest }) {
     ...(latest.value?.messages ?? []),
   ]);
   const olderCursor = computed(() =>
-    older.value.thread === thread.value
-      ? older.value.cursor
-      : latest.value?.cursor,
+    older.value.thread === thread.value ? older.value.cursor : latest.value?.cursor,
   );
   const more = computed(() =>
     older.value.thread === thread.value && older.value.more !== null
@@ -107,6 +103,10 @@ function useHistory({ thread, latest }) {
   );
   return {
     messages,
+    updateOlder(id, state) {
+      const match = older.value.messages.find((m) => m.id === id);
+      if (match?.proposal) match.proposal.state = state;
+    },
     more,
     loadingOlder,
     async loadOlder() {
@@ -129,7 +129,7 @@ function useHistory({ thread, latest }) {
           cursor: page.cursor,
         };
       } catch (error) {
-        notify(error.message);
+        notify(errorText(error));
       } finally {
         loadingOlder.value = false;
       }
@@ -146,8 +146,7 @@ function usePolling({ thread, query, cache, listKey }, thinking) {
     timer = setTimeout(
       async () => {
         // Skip hidden tabs; the focus refetch catches up when they return.
-        if (!document.hidden && thread.value)
-          await query.refetch().catch(() => {});
+        if (!document.hidden && thread.value) await query.refetch().catch(() => {});
         tick();
       },
       thinking.value ? POLL : 30000,
@@ -157,7 +156,7 @@ function usePolling({ thread, query, cache, listKey }, thinking) {
     thinking,
     (now, before) => {
       tick();
-      if (before && !now) cache.invalidateQueries({ key: listKey() });
+      if (before && !now) void cache.invalidateQueries({ key: listKey() });
     },
     { immediate: true },
   );
@@ -168,6 +167,7 @@ function usePolling({ thread, query, cache, listKey }, thinking) {
 }
 function useSend({ cache, threadKey, listKey }) {
   return useMutation({
+    /** @param {{ message:string, day:string, id:string, thread:string }} input */
     mutation: ({ message, day, id, thread }) =>
       pipRequest("", {
         method: "POST",
@@ -177,6 +177,7 @@ function useSend({ cache, threadKey, listKey }) {
       const key = threadKey(thread);
       cache.cancelQueries({ key });
       cache.setQueryData(key, (old) => ({
+        ...old,
         id: thread,
         title: old?.title || message.slice(0, 60),
         more: old?.more ?? false,
@@ -191,20 +192,18 @@ function useSend({ cache, threadKey, listKey }) {
     onError(error, { message, id }, context) {
       if (context?.key)
         cache.setQueryData(context.key, (old) =>
-          old
-            ? { ...old, messages: old.messages.filter((m) => m.id !== id) }
-            : old,
+          old ? { ...old, messages: old.messages.filter((m) => m.id !== id) } : old,
         );
       if (!text.value) text.value = message;
-      notify(error.message);
+      notify(errorText(error));
     },
     onSettled(_, __, ___, context) {
-      if (context?.key) cache.invalidateQueries({ key: context.key });
-      cache.invalidateQueries({ key: listKey() });
+      if (context?.key) void cache.invalidateQueries({ key: context.key });
+      void cache.invalidateQueries({ key: listKey() });
     },
   });
 }
-function useDecision({ cache, threadKey }, messages) {
+function useDecision({ cache, threadKey }, { messages, updateOlder }) {
   // Once Pip has finished applying a change, refresh the calendar again so
   // the new state is visible without a reload.
   watch(
@@ -215,11 +214,12 @@ function useDecision({ cache, threadKey }, messages) {
         .join(),
     (now, before) => {
       if (before !== undefined && now !== before)
-        cache.invalidateQueries({ key: ["events"] });
+        void cache.invalidateQueries({ key: ["events"] });
     },
   );
 
   return useMutation({
+    /** @param {{ id:string, confirm:boolean }} input */
     mutation: ({ id, confirm }) =>
       pipRequest("/" + encodeURIComponent(id) + "/decision", {
         method: "POST",
@@ -247,18 +247,73 @@ function useDecision({ cache, threadKey }, messages) {
       );
       return { key };
     },
-    onSuccess(_, { confirm }) {
+    onSuccess(_, { id, confirm }) {
+      updateOlder(id, confirm ? "confirmed" : "cancelled");
       if (confirm) {
-        cache.invalidateQueries({ key: ["events"] });
-        cache.invalidateQueries({ key: ["household"] });
+        void cache.invalidateQueries({ key: ["events"] });
+        void cache.invalidateQueries({ key: ["household"] });
       }
       notify(confirm ? "Änderung übernommen" : "Vorschlag verworfen");
     },
     onError: (error) => notify(error.message),
     onSettled(_, __, ___, context) {
-      if (context?.key) cache.invalidateQueries({ key: context.key });
+      if (context?.key) void cache.invalidateQueries({ key: context.key });
     },
   });
+}
+function useThreadManagement({ cache, parent, thread, listKey, threadKey }) {
+  const changing = ref(false);
+  function syncThread(owner, id, saved) {
+    const key = threadKey(id);
+    cache.cancelQueries({ key });
+    cache.cancelQueries({ key: listKey() });
+    cache.setQueryData(
+      listKey(),
+      (old) =>
+        old && {
+          ...old,
+          threads: saved
+            ? old.threads.map((item) => (item.id === id ? { ...item, ...saved } : item))
+            : old.threads.filter((item) => item.id !== id),
+        },
+    );
+    if (saved) {
+      cache.setQueryData(key, (old) => old && { ...old, title: saved.title });
+    } else {
+      if (thread.value === id) {
+        newThread(owner);
+        text.value = "";
+      }
+      // Other mounted consumers can still hold this entry until the next render.
+      cache.setQueryData(key, { id, title: "", messages: [], more: false, cursor: null });
+    }
+    void cache.invalidateQueries({ key: listKey() });
+  }
+  async function change(id, method, title) {
+    const owner = parent.value;
+    if (!owner || thread.value !== id || changing.value) return false;
+    changing.value = true;
+    try {
+      const saved = await pipRequest("/threads/" + encodeURIComponent(id), {
+        method,
+        body: method === "PATCH" ? JSON.stringify({ title }) : undefined,
+      });
+      if (parent.value !== owner) return false;
+      syncThread(owner, id, saved);
+      notify(saved ? "Chat umbenannt" : "Chat gelöscht");
+      return true;
+    } catch (error) {
+      notify(errorText(error));
+      return false;
+    } finally {
+      changing.value = false;
+    }
+  }
+  return {
+    changing,
+    rename: (id, title) => change(id, "PATCH", title.trim()),
+    remove: (id) => change(id, "DELETE"),
+  };
 }
 function chatActions({ parent, thread, list }, thinking, write, decision) {
   function select(id) {
@@ -311,7 +366,7 @@ export function usePip() {
   const thinking = computed(() => busy(latest.value?.messages ?? []));
   usePolling(scope, thinking);
   const write = useSend(scope);
-  const decision = useDecision(scope, history.messages);
+  const decision = useDecision(scope, history);
   return {
     live: true,
     enabled: computed(() => !!parent.value && !!list.data.value?.enabled),
@@ -319,15 +374,16 @@ export function usePip() {
     thread,
     ...history,
     loading: computed(
-      () => !!thread.value && !!parent.value && query.isPending.value,
+      () => !!parent.value && (list.isPending.value || query.isPending.value),
     ),
     error: computed(() => query.error.value ?? list.error.value),
     thinking,
     sending: computed(() => write.isLoading.value),
     retry: () => {
-      list.refetch();
-      if (thread.value) query.refetch();
+      void list.refetch();
+      if (thread.value) void query.refetch();
     },
     ...chatActions(scope, thinking, write, decision),
+    ...useThreadManagement(scope),
   };
 }

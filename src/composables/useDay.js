@@ -22,7 +22,7 @@ export function useDay() {
   const queryFor = (value) => (value === today.value ? {} : { datum: value });
   function selectDay(value) {
     if (value)
-      router.push({
+      void router.push({
         path: route.name === "Termin" ? "/kalender" : route.path,
         query: {
           ...route.query,

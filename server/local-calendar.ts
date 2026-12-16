@@ -7,9 +7,7 @@ export function localCalendar(db: Database) {
   db.run(
     "CREATE TABLE IF NOT EXISTS local_events (id TEXT PRIMARY KEY, payload TEXT NOT NULL)",
   );
-  const all = db.query<{ payload: string }, []>(
-    "SELECT payload FROM local_events",
-  );
+  const all = db.query<{ payload: string }, []>("SELECT payload FROM local_events");
   const find = db.query<{ payload: string }, [string]>(
     "SELECT payload FROM local_events WHERE id=?",
   );
@@ -25,6 +23,10 @@ export function localCalendar(db: Database) {
           Date.parse(e.end.dateTime ?? e.end.date) > min,
       );
     return Response.json({ items });
+  }
+  function body(options: RequestInit) {
+    if (typeof options.body !== "string") throw new Error("Missing calendar fields");
+    return JSON.parse(options.body);
   }
   return calendarApi("local", async (url, options) => {
     const target = url.pathname.split("/events/")[1];
@@ -43,7 +45,7 @@ export function localCalendar(db: Database) {
     }
     const id = target ?? crypto.randomUUID();
     const event = {
-      ...JSON.parse(String(options.body)),
+      ...body(options),
       id,
       etag: '"' + crypto.randomUUID() + '"',
     };

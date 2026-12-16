@@ -8,17 +8,24 @@ import { serverMode } from "@/config";
 import { googleEvents } from "@/stores/items";
 import { notify } from "@/stores/ui";
 
+/** @type {import("vue").Ref<string|null>} */
 export const kidsWeek = ref(null);
 export const calendarPending = ref(false);
 export const calendarError = ref(false);
 
 async function request(path, options) {
-  const response = await fetch("/api/events" + path, options);
+  const response = await fetch("/api/events" + path, options).catch(() => {
+    throw new Error(
+      options?.method
+        ? "Verbindung unterbrochen. Bitte vor einem neuen Versuch den Kalender prüfen."
+        : "Der Kalender ist nicht erreichbar.",
+    );
+  });
   if (!response.ok) {
+    if (response.status === 429)
+      throw new Error("Viele Kalenderanfragen. Bitte in einer Minute erneut versuchen.");
     if ([404, 410, 412].includes(response.status))
-      throw new Error(
-        "Termin wurde geändert oder gelöscht. Bitte erneut öffnen.",
-      );
+      throw new Error("Termin wurde geändert oder gelöscht. Bitte erneut öffnen.");
     if (response.status === 400)
       throw new Error("Bitte Datum, Uhrzeit und Dauer prüfen.");
     throw new Error("Der Kalender ist nicht erreichbar.");
@@ -39,7 +46,11 @@ export function useGoogleCalendar() {
     const first = computed(() => anchor.value.slice(0, 7) + "-01");
     return useQuery({
       key: () => ["events", first.value],
-      query: ({ signal, entry }) => request("?day=" + entry.key[1], { signal }),
+      query: ({ signal, entry }) =>
+        request(
+          "?day=" + (typeof entry.key[1] === "string" ? entry.key[1] : first.value),
+          { signal },
+        ),
       staleTime: 30000,
     });
   }
@@ -49,20 +60,14 @@ export function useGoogleCalendar() {
     calendarPending.value = visible.isPending.value;
     calendarError.value = !!visible.error.value;
     const entries = new Map();
-    for (const event of [
-      ...(current.data.value ?? []),
-      ...(visible.data.value ?? []),
-    ])
-      entries.set(
-        event.id,
-        family[event.person] ? event : { ...event, person: -1 },
-      );
+    for (const event of [...(current.data.value ?? []), ...(visible.data.value ?? [])])
+      entries.set(event.id, family[event.person] ? event : { ...event, person: -1 });
     googleEvents.value = [...entries.values()];
   });
   const timer = setInterval(() => {
     if (!document.hidden) {
-      visible.refresh();
-      current.refresh();
+      void visible.refresh();
+      void current.refresh();
     }
   }, 60000);
   onUnmounted(() => clearInterval(timer));
@@ -92,6 +97,7 @@ export function useEventDraft(id) {
 export function useEventWrite() {
   const cache = useQueryCache();
   const { mutateAsync, isLoading } = useMutation({
+    /** @param {{event:{id?:string,etag?:string},remove:boolean}} change */
     mutation: ({ event, remove }) =>
       request(event.id ? "/" + encodeURIComponent(event.id) : "", {
         method: remove ? "DELETE" : event.id ? "PATCH" : "POST",
@@ -113,15 +119,11 @@ export function useEventWrite() {
     try {
       await mutateAsync({ event, remove });
       notify(
-        remove
-          ? "Termin gelöscht"
-          : event.id
-            ? "Termin gespeichert"
-            : "Termin erstellt",
+        remove ? "Termin gelöscht" : event.id ? "Termin gespeichert" : "Termin erstellt",
       );
       return true;
     } catch (error) {
-      notify(error.message);
+      notify(error instanceof Error ? error.message : "Speichern fehlgeschlagen.");
       return false;
     }
   }

@@ -11,14 +11,24 @@ import { tasks, schedule } from "./items";
 export const pipLive = serverMode;
 export const text = ref("");
 // Demo conversation for the Vite build only. Server mode never uses it.
+/** @typedef {{body:string,mine?:boolean,entries?:unknown[],to?:import("vue-router").RouteLocationRaw,label?:string}} DemoMessage */
+/** @type {import("vue").Ref<DemoMessage[]>} */
 export const messages = ref([]);
+
+export async function copyMessage(body) {
+  try {
+    await navigator.clipboard.writeText(body);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 // The open thread per parent. The browser reloads on logout or account
 // switch, so keeping this per parent id is enough to keep threads apart.
 const threads = new Map();
 const storageKey = (parent) => "kinly-pip-thread:" + parent;
-const isId = (id) =>
-  typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id) ? id : null;
+const isId = (id) => (typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id) ? id : null);
 export function activeThread(parent) {
   let current = threads.get(parent);
   if (!current) {
@@ -44,24 +54,24 @@ export function newThread(parent) {
   activeThread(parent).value = crypto.randomUUID();
 }
 
+function pipHeaders(options) {
+  return {
+    "X-Kinly-Parent": currentParent.value?.id ?? "",
+    ...(options.body ? { "Content-Type": "application/json" } : {}),
+    ...(options.method && options.method !== "GET" ? { "X-Kinly": "pip" } : {}),
+    ...options.headers,
+  };
+}
+
 export async function pipRequest(path = "", options = {}) {
   let response;
   try {
     response = await fetch("/api/pip" + path, {
       ...options,
-      headers: {
-        "X-Kinly-Parent": currentParent.value?.id ?? "",
-        ...(options.body
-          ? {
-              "Content-Type": "application/json",
-              "X-Kinly": "pip",
-            }
-          : {}),
-        ...options.headers,
-      },
+      headers: pipHeaders(options),
     });
   } catch (error) {
-    if (error?.name === "AbortError") throw error;
+    if (error instanceof Error && error.name === "AbortError") throw error;
     throw new Error("Pip ist gerade nicht erreichbar.");
   }
   if (!response.ok) {
@@ -128,6 +138,7 @@ export function send(q, context = today.value) {
       ? today.value
       : context;
   const list = schedule(when);
+  /** @type {DemoMessage} */
   let reply = {
     body: list.length
       ? `Eure Termine für ${dateLabel(when)}`
@@ -139,9 +150,7 @@ export function send(q, context = today.value) {
   if (/to.?do|aufgabe|erledigen|zu tun|offen/i.test(q)) {
     const pending = tasks().filter((i) => !i.done);
     reply = {
-      body: pending.length
-        ? "Diese Aufgaben sind noch offen:"
-        : "Alles erledigt!",
+      body: pending.length ? "Diese Aufgaben sind noch offen:" : "Alles erledigt!",
       entries: pending,
       to: "/aufgaben",
       label: "Alle Aufgaben",

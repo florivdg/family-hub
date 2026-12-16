@@ -31,7 +31,7 @@ test("create, read, edit, move across DST and delete one Google event", async ()
     requests.push(new Request(url, init));
     if (init.method === "DELETE") return new Response(null, { status: 204 });
     const body = JSON.parse(
-      String(init.body ?? (await requests[0].clone().text())),
+      typeof init.body === "string" ? init.body : await requests[0].clone().text(),
     );
     return Response.json({ ...body, id, etag });
   });
@@ -52,20 +52,19 @@ test("create, read, edit, move across DST and delete one Google event", async ()
     etag,
   });
   const edit = { ...example, title: "Schwimmkurs" };
-  expect(
-    await (await api(call("/" + id, "PATCH", edit, etag))).json(),
-  ).toMatchObject({ title: edit.title });
+  expect(await (await api(call("/" + id, "PATCH", edit, etag))).json()).toMatchObject({
+    title: edit.title,
+  });
   const moved = { ...edit, day: "2026-04-02", time: "17:45" };
-  expect(
-    await (await api(call("/" + id, "PATCH", moved, etag))).json(),
-  ).toMatchObject({ ...moved, id });
+  expect(await (await api(call("/" + id, "PATCH", moved, etag))).json()).toMatchObject({
+    ...moved,
+    id,
+  });
   expect(await requests[3].json()).toMatchObject({
     start: { dateTime: "2026-04-02T17:45:00+02:00" },
     end: { dateTime: "2026-04-02T18:30:00+02:00" },
   });
-  expect((await api(call("/" + id, "DELETE", undefined, etag))).status).toBe(
-    204,
-  );
+  expect((await api(call("/" + id, "DELETE", undefined, etag))).status).toBe(204);
   expect(requests.map((r) => r.method)).toEqual([
     "POST",
     "GET",
@@ -82,8 +81,8 @@ test("create, read, edit, move across DST and delete one Google event", async ()
 test("expanded event pages use local month boundaries and an exclusive all-day end", async () => {
   const pages: URLSearchParams[] = [];
   const api = calendarApi(calendarId, async (url, init) => {
-    if (init.body)
-      return Response.json({ ...JSON.parse(String(init.body)), id, etag });
+    if (typeof init.body === "string")
+      return Response.json({ ...JSON.parse(init.body), id, etag });
     pages.push(new URLSearchParams(url.search));
     return Response.json(
       pages.length === 1
@@ -144,8 +143,7 @@ test("reject malformed or unversioned writes and surface stale edits", async () 
     return new Response(null, { status: 412 });
   });
   expect(
-    (await api(new Request("http://localhost/api/events", { method: "POST" })))
-      .status,
+    (await api(new Request("http://localhost/api/events", { method: "POST" }))).status,
   ).toBe(403);
   expect((await api(call("/" + id, "DELETE"))).status).toBe(428);
   expect((await api(call("/" + id, "PATCH", example, "*"))).status).toBe(428);
@@ -156,9 +154,7 @@ test("reject malformed or unversioned writes and surface stale edits", async () 
     { day: "2026-03-29", time: "02:30" },
     { day: "2026-10-25", time: "02:30" },
   ])
-    expect((await api(call("", "POST", { ...example, ...bad }))).status).toBe(
-      400,
-    );
+    expect((await api(call("", "POST", { ...example, ...bad }))).status).toBe(400);
   expect(sends).toBe(0);
   expect((await api(call("/" + id, "PATCH", example, etag))).status).toBe(412);
   expect(sends).toBe(1);

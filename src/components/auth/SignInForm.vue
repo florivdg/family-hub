@@ -18,7 +18,6 @@ defineEmits(["passwordLogin", "passkeyLogin"]);
         name="email"
         autocomplete="username webauthn"
         required
-        autofocus
       />
     </label>
     <PasswordField v-model="password" name="password">Passwort</PasswordField>

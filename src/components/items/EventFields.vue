@@ -1,7 +1,11 @@
-<script setup>
+<script setup lang="ts">
 import { eventIcons } from "@/utils/calendarDisplay";
-defineProps({ item: Object, remote: Boolean });
-defineEmits(["change"]);
+import type { CalendarEvent } from "@/composables/useCalendar";
+defineProps<{
+  item: Pick<CalendarEvent, "day" | "time" | "emoji" | "allDay" | "duration">;
+  remote?: boolean;
+}>();
+defineEmits<{ change: [event: Event, field: "day" | "time"] }>();
 </script>
 <template>
   <div class="choices">

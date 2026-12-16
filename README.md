@@ -5,6 +5,27 @@ ist ein gemeinsamer Google-Kalender die Quelle für alle Termine. Aufgaben,
 Familienmitglieder, Pip-Nachrichten und Downloads speichert Bun mit Drizzle
 und `bun:sqlite`. Das Farbschema bleibt auf dem jeweiligen Gerät.
 
+## Erste produktive Installation
+
+Stand `1.0.0-rc.1`. Die lokalen Tests verwenden einen Testkalender und simulierte
+Claude-Antworten. Die folgenden Schritte prüfen die echte Installation mit
+eurer Domain, den Familiengeräten und den angebundenen Diensten.
+
+Die [VPS-Anleitung](deploy/DEPLOYMENT.md) führt durch Docker Compose mit Caddy, HTTPS, persistente Volumes, verschlüsselte Sicherungen, Wiederherstellung und Rollback. Die Google-Freigabe unten zuerst einrichten. Für ein bestehendes Elternkonto gibt es eine [Anleitung zur Kontowiederherstellung](docs/recovery.md).
+
+Vor der Freigabe für die Familie
+
+- [ ] `bun run google:check` im App-Container ausführen und einen Testtermin erstellen, verschieben und löschen.
+- [ ] Beide Elternkonten provisionieren, MFA einrichten, Backup-Codes sichern und die Anmeldung auf einem zweiten Gerät testen.
+- [ ] Einen eigenen Display-Link anlegen, auf dem iPad prüfen und testweise sperren. Auf dem Display kein Elternkonto anmelden.
+- [ ] Einen verschlüsselten Backup-Lauf und eine Wiederherstellung in ein separates Verzeichnis testen. Backup-Schlüssel getrennt aufbewahren und eine externe Kopie einrichten.
+- [ ] Einen separaten Export des Google-Kalenders einplanen. Die Kinly-Sicherung enthält keine Google-Termine.
+- [ ] Optional das [Pip-Budget](docs/pip-usage.md) setzen und mit einem harmlosen Test eine Word- und PDF-Datei erzeugen.
+
+Das Pip-Budget startet bei geschätzten 10 USD pro Monat für die Familie.
+Es berücksichtigt keine Laufzeitkosten der gehosteten Code-Ausführung.
+Laufende Anfragen können die Schätzung überschreiten.
+
 ## Lokal ausprobieren
 
 Mit Bun 1.4.5 aus dem Projektverzeichnis starten.
@@ -65,7 +86,8 @@ oder „Erstelle unseren Wochenplan als Word und PDF“ eingeben.
   Die aktuelle Nachricht, bis zu sechs vorherige Gesprächsrunden desselben Chats
   und bei Bedarf Daten aus den Werkzeugen werden an Anthropic gesendet.
   Auch der lokale Modus verwendet bei aktiviertem Pip die kostenpflichtige API.
-  Die App löscht die gespeicherten Gesprächsdaten und Dateien nicht automatisch.
+  Über „…“ lassen sich Chats umbenennen oder samt Dateien löschen. Antworten lassen sich kopieren.
+  Die [Hinweise zu Kosten und Daten](docs/pip-usage.md) beschreiben auch die Aufbewahrung in Backups.
 
 Gesprächsdaten aus der Zeit vor den Konten bleiben zunächst unsichtbar.
 Um den gesamten alten Chat samt verknüpften Dateien einmalig dem Elternkonto
@@ -92,7 +114,8 @@ weglassen. Die Unterhaltung heißt „Bisheriger Chat“.
 
 ```sh
 bun install --frozen-lockfile
-bun run check
+bun run google:check
+bun run build
 bun run parent --list
 bun run parent 1 elternteil@example.com
 bun run start
@@ -101,7 +124,7 @@ bun run start
 Bun lauscht auf `127.0.0.1:3000`. Einen HTTPS-Reverse-Proxy davorschalten,
 der alle Pfade an Bun weiterleitet, `Host`, `Authorization` und Cookies
 durchreicht und `X-Forwarded-For` mit der echten Client-IP überschreibt.
-Bun verwendet diese IP zur Begrenzung der Anmeldeversuche. Die frühere
+Nur die exakten Proxy-Adressen in `KINLY_TRUSTED_PROXIES` eintragen, bei mehreren durch Komma getrennt. Andernfalls gilt für das Anmeldelimit die direkte Verbindungsadresse. Die frühere
 HTTP-Basic-Anmeldung entfällt. `dist` und `public` nicht direkt ausliefern,
 da Bun auch den Zugriff auf Familienfotos prüft.
 
@@ -126,6 +149,8 @@ verschieben und wieder löschen. Zum Prüfen der Gegenrichtung einen Google-Term
 mit simulierten Google- und Claude-Antworten und baut das Frontend.
 
 ## Auf dem Smartphone installieren
+
+Die Startseite zeigt zuerst offene, fällige Aufgaben. Unter „Aufgaben“ filtern „Offen“, „Für mich“ und „Bis heute“ die Familienliste. „Für mich“ enthält auch gemeinsame Aufgaben. Bei einem fehlgeschlagenen Speicherversuch können die Eingaben bis zum Neuladen kopiert werden. Vor dem erneuten Anlegen den Stand auf dem Server prüfen.
 
 Die HTTPS-Adresse von Kinly im Browser öffnen und als Elternteil anmelden.
 Unter „Einstellungen → Kinly installieren“ erscheint der Installationsdialog
@@ -175,39 +200,48 @@ vier Wochen davor und danach lesen. Sichtbar sind Titel, Tage, Uhrzeiten,
 Symbole und Initialen. Der Browser sendet das Token im Authorization-Header
 an die Wochenansicht. Der Server speichert nur den Hash. Bei Verlust unter
 „Wanddisplay“ den Link sperren. Ein geöffnetes Display aktualisiert sich
-jede Minute und beim Zurückkehren in den Tab.
+jede Minute und beim Zurückkehren in den Tab. Sobald der Server die Sperre
+bestätigt, verschwinden die Termine. Bei Verbindungsproblemen bleibt der letzte
+Stand mit Uhrzeit für höchstens 15 Minuten im Speicher sichtbar. Etwa drei
+Minuten nach dem letzten Wochenwechsel kehrt das Display zur aktuellen Woche zurück.
 
 Die Bilder der Aktivitäten stammen aus [Fluent Emoji](https://github.com/microsoft/fluentui-emoji)
 von Microsoft ([MIT-Lizenz](public/week/LICENSE.txt)).
 
 ## Code prüfen
 
-`bun run check` führt [Fallow](https://fallow.tools/docs/analysis/), den
-TypeScript-Check, die Tests und den Vite-Build aus. Mit `bun run fallow`
-erscheint der ausführliche Bericht zu ungenutztem Code, Duplikaten und
-Komplexität. `bun run fallow --no-cache` analysiert die Dateien neu.
+Für alle Prüfungen Bun 1.4.5 und Node.js 24 verwenden. Die Dokumenttests haben eine eigene Sperrdatei.
 
-[Die Fallow-Konfiguration](.fallowrc.json) beschreibt zwei Einstiegspunkte,
-die sich aus den Imports allein nicht ergeben. Vite lädt den Three.js-Katalog
-für TresJS über `resolveId`. Der Flue-Test startet den Worker `pip.ts` als
-eigenen Prozess. Die regulären Prüfungen umfassen auch das Experiment.
-Seine [Offline-Dokumenttests](experiments/pip-flue/README.md) laufen separat.
+```sh
+bun install --frozen-lockfile
+(cd experiments/pip-flue && bun install --frozen-lockfile)
+bun run check
+bunx playwright install chromium webkit
+bun run test:e2e
+(cd experiments/pip-flue && bun run check)
+```
+
+`bun run check` prüft Formatierung, typgestütztes Linting, Typen, [Fallow](https://fallow.tools/docs/analysis/), Tests einschließlich Wiederherstellung und den Produktionsbuild. `bun run format` formatiert mit Oxfmt. `bun run lint` verwendet Oxlint mit oxlint-tsgolint. Der native TypeScript-7-Compiler prüft Server, Deployment und Browser-Tests. Für die JavaScript-API von vue-tsc ist TypeScript 6.0.3 separat als `typescript-vue` installiert. Die Vue-Prüfung umfasst Templates, JavaScript und TypeScript. Bestehende JavaScript-Funktionen dürfen untypisierte Parameter haben.
+
+`deploy/smoke.sh` prüft mit Docker Compose ab 2.24.4 den Produktionsbuild samt Caddy, Elternkonto und verschlüsselter Wiederherstellung. Es verwendet eigene Wegwerfdaten, ein internes Testnetz ohne veröffentlichte Ports und keinen externen Kalender. Das Subnetz `172.30.0.0/24` muss dafür frei sein.
+
+Die [Browser-Tests](e2e/kinly.pw.ts) verwenden eine temporäre lokale App mit eigenen Konten, ohne produktive Daten. Die [Dokumenttests](experiments/pip-flue/README.md) verwenden simulierte Antworten und erstellen echte lokale Beispieldateien. Die [CI](.github/workflows/ci.yml) prüft zusätzlich beide Abhängigkeitsbäume und den Container-Build.
 
 ## Orientierung im Code
 
 `src/main.js` startet die App. `src/App.vue` verbindet Navigation, aktuelle
 Seite, Detailbereich und Hinweise. `@/` verweist auf `src/`.
 
-| Ordner unter `src/` | Zuständigkeit |
-| --- | --- |
-| `router/` | Routen, Browser-Verlauf und Links zu Einträgen |
-| `views/` | Eigenständige Seiten wie `CalendarView.vue` |
-| `components/` | Komponenten nach Bereich, allgemeine Bausteine unter `ui/` |
-| `composables/` | Reaktive Logik für Kalender, Datum und Seitenpanel |
-| `stores/` | Gemeinsamer Zustand und Aktionen für Einträge, Familie, Chat und UI |
-| `data/` | Beispieldaten, Laden und Migration gespeicherter Einträge |
-| `utils/` | Datumsfunktionen ohne Vue-Abhängigkeit |
-| `assets/styles/` | Globale Styles, eingebunden über `main.css` |
+| Ordner unter `src/` | Zuständigkeit                                                       |
+| ------------------- | ------------------------------------------------------------------- |
+| `router/`           | Routen, Browser-Verlauf und Links zu Einträgen                      |
+| `views/`            | Eigenständige Seiten wie `CalendarView.vue`                         |
+| `components/`       | Komponenten nach Bereich, allgemeine Bausteine unter `ui/`          |
+| `composables/`      | Reaktive Logik für Kalender, Datum und Seitenpanel                  |
+| `stores/`           | Gemeinsamer Zustand und Aktionen für Einträge, Familie, Chat und UI |
+| `data/`             | Beispieldaten, Laden und Migration gespeicherter Einträge           |
+| `utils/`            | Datumsfunktionen ohne Vue-Abhängigkeit                              |
+| `assets/styles/`    | Globale Styles, eingebunden über `main.css`                         |
 
 Die Startseite nutzt `components/items/ItemChecklist.vue` mit dem Prop
 `preview` für die Kurzansicht der Aufgaben. `PipChat.vue` ist sowohl unter

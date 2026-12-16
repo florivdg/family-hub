@@ -5,7 +5,7 @@ import { useLoop } from "@tresjs/core";
 import { QuadraticBezierCurve3, Vector3, MathUtils } from "three";
 import { vertexShader, fragmentShader } from "./velvet";
 
-const props = defineProps({ gaze: Object, active: Boolean });
+const props = defineProps({ gaze: { type: Object, required: true }, active: Boolean });
 const emit = defineEmits(["ready"]);
 const pet = shallowRef(),
   sprout = shallowRef(),
@@ -58,8 +58,7 @@ onBeforeRender(({ delta: frameTime }) => {
   focus.x = MathUtils.damp(focus.x, props.gaze.x * 0.036, 14, delta);
   focus.y = MathUtils.damp(focus.y, 0.055 - props.gaze.y * 0.028, 14, delta);
   const blink = Math.abs((t % 4.6) - 3.1);
-  eyes.value.scale.y =
-    0.075 + 0.925 * MathUtils.smoothstep(blink, 0.014, 0.107);
+  eyes.value.scale.y = 0.075 + 0.925 * MathUtils.smoothstep(blink, 0.014, 0.107);
 });
 </script>
 <template>
@@ -110,11 +109,7 @@ onBeforeRender(({ delta: frameTime }) => {
       <TresTubeGeometry :args="[smile, 12, 0.024, 8, false]" />
       <TresMeshBasicMaterial color="#352040" />
     </TresMesh>
-    <TresMesh
-      v-for="s in [-1, 1]"
-      :key="s"
-      :position="[s * 0.092, -0.069, 0.797]"
-    >
+    <TresMesh v-for="s in [-1, 1]" :key="s" :position="[s * 0.092, -0.069, 0.797]">
       <TresSphereGeometry :args="[0.024, 8, 6]" />
       <TresMeshBasicMaterial color="#352040" />
     </TresMesh>

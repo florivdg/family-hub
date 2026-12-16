@@ -1,4 +1,5 @@
 <script setup>
+import PipMascot from "@/components/chat/PipMascot.vue";
 import SignInForm from "@/components/auth/SignInForm.vue";
 import { ref, nextTick, computed } from "vue";
 import { ArrowLeft } from "@lucide/vue";
@@ -12,6 +13,7 @@ const code = ref("");
 const trustDevice = ref(false);
 const busy = ref(false);
 const error = ref("");
+/** @type {import("vue").Ref<HTMLInputElement|null>} */
 const codeInput = ref(null);
 const codeModes = {
   totp: {
@@ -60,7 +62,7 @@ function signIn() {
       return;
     }
     password.value = "";
-    if (data?.twoFactorRedirect) return goTo("totp");
+    if (data && "twoFactorRedirect" in data) return goTo("totp");
     completeLogin();
   });
 }
@@ -69,10 +71,7 @@ function signInWithPasskey() {
   return run(async () => {
     const result = await authClient.signIn.passkey();
     if (result?.error) {
-      error.value = authMessage(
-        result.error,
-        "Mit diesem Passkey ging es nicht.",
-      );
+      error.value = authMessage(result.error, "Mit diesem Passkey ging es nicht.");
       return;
     }
     completeLogin();
@@ -113,7 +112,7 @@ async function goTo(next) {
 <template>
   <main class="auth-screen">
     <section class="auth-card" aria-labelledby="auth-title">
-      <p class="auth-brand">Kinly</p>
+      <div class="auth-brand"><PipMascot decorative follow-cursor />Kinly</div>
 
       <SignInForm
         v-if="step === 'password'"

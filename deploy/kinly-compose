@@ -1,0 +1,10 @@
+#!/bin/sh
+# docker compose for Kinly with the deployed image tag and host settings.
+set -eu
+STATE_DIR="${KINLY_STATE_DIR:-/etc/kinly}"
+cd "$(dirname "$0")/.."
+if [ -z "${KINLY_TAG:-}" ] && [ -r "$STATE_DIR/release" ]; then
+  KINLY_TAG="$(sed -n 1p "$STATE_DIR/release")"
+  export KINLY_TAG
+fi
+exec docker compose --env-file "$STATE_DIR/compose.env" "$@"

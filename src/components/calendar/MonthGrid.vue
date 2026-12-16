@@ -1,10 +1,10 @@
-<script setup>
+<script setup lang="ts">
 import { personColor } from "@/utils/calendarDisplay";
-import { useCalendar } from "@/composables/useCalendar";
+import { useCalendar, type CalendarEvent } from "@/composables/useCalendar";
 import { Plus } from "@lucide/vue";
 import { today } from "@/stores/clock";
-const dragged = defineModel("dragged");
-defineEmits(["drop"]);
+const dragged = defineModel<CalendarEvent | null>("dragged", { required: true });
+defineEmits<{ drop: [day: string, time?: string] }>();
 const { day, days, events, update, link, create } = useCalendar();
 </script>
 <template>

@@ -1,13 +1,12 @@
-<script setup>
+<script setup lang="ts">
 import { currentParent } from "@/stores/session";
-import { computed, ref, onMounted } from "vue";
+import { computed, ref, onMounted, useTemplateRef } from "vue";
 import { useRoute } from "vue-router";
 import { Trash2, Check } from "@lucide/vue";
 import { items, addItem, removeItem, toggle } from "@/stores/items";
 import { serverMode } from "@/config";
 import { useEventDraft, useEventWrite } from "@/composables/useGoogleCalendar";
-import { family } from "@/stores/family";
-import { notify } from "@/stores/ui";
+import { personFromQuery } from "@/composables/useCalendar";
 import { useDay } from "@/composables/useDay";
 import EventFields from "./EventFields.vue";
 import MemberPicker from "@/components/family/MemberPicker.vue";
@@ -17,21 +16,20 @@ const { day } = useDay();
 const event = route.name === "Termin",
   fresh = route.params.id === "neu";
 const kind = event ? "Termin" : "Aufgabe";
+const limits = event ? { title: 1024, notes: 8192 } : { title: 200, notes: 4000 };
 const heading = fresh ? kind + " erstellen" : kind;
 const saveLabel = fresh ? heading : "Fertig";
 const remote = event && serverMode;
 const saved = remote && !fresh ? useEventDraft(route.params.id) : null;
 const { write, isLoading } = useEventWrite();
-const title = ref();
+const title = useTemplateRef<HTMLInputElement>("title");
 const draft = ref({
   title: "",
-  person: family[route.query.person]
-    ? Number(route.query.person)
-    : (currentParent.value?.person ?? 0),
+  person: personFromQuery(route.query.person) ?? currentParent.value?.person ?? 0,
   ...(event
     ? {
         day: day.value,
-        time: route.query.zeit || "09:00",
+        time: (typeof route.query.zeit === "string" && route.query.zeit) || "09:00",
         emoji: "📅",
         duration: 60,
       }
@@ -42,20 +40,19 @@ const item = computed(() =>
     ? draft.value
     : saved
       ? saved.draft.value
-      : items.value.find(
-          (i) => String(i.id) === route.params.id && !!i.day === event,
-        ),
+      : items.value.find((i) => String(i.id) === route.params.id && !!i.day === event),
 );
 onMounted(() => {
   if (fresh) title.value?.focus();
 });
-function inputTitle(e) {
-  if (fresh || e.target.value.trim()) item.value.title = e.target.value;
+function inputTitle(event: Event) {
+  const input = event.currentTarget;
+  if (input instanceof HTMLInputElement && (fresh || input.value.trim()))
+    item.value.title = input.value;
 }
 function saveLocal() {
   if (!fresh) return true;
   addItem(draft.value);
-  notify(kind + " erstellt");
   return true;
 }
 const loadMessage = computed(() =>
@@ -64,8 +61,9 @@ const loadMessage = computed(() =>
     : saved?.error.value?.message || "Eintrag nicht gefunden.",
 );
 async function save() {
-  item.value.title = title.value.value.trim();
-  if (!item.value.title) return;
+  const value = title.value?.value.trim();
+  if (!value) return;
+  item.value.title = value;
   const ok = remote ? await write(item.value) : saveLocal();
   if (ok) emit("close", item.value.day);
 }
@@ -76,10 +74,12 @@ async function erase() {
   } else removeItem(item.value);
   emit("close");
 }
-function change(e, key) {
-  const val = e.target.value.trim();
+function change(event: Event, key: "title" | "day" | "time") {
+  const input = event.currentTarget;
+  if (!(input instanceof HTMLInputElement)) return;
+  const val = input.value.trim();
   if (val || fresh) item.value[key] = val;
-  else e.target.value = item.value[key];
+  else input.value = item.value[key];
 }
 </script>
 <template>
@@ -91,6 +91,7 @@ function change(e, key) {
     <label
       >Titel<input
         ref="title"
+        :maxlength="limits.title"
         :value="item.title"
         required
         pattern=".*\S.*"
@@ -114,6 +115,7 @@ function change(e, key) {
     <label
       >Notizen<textarea
         v-model="item.notes"
+        :maxlength="limits.notes"
         rows="4"
         placeholder="Notiz hinzufügen …"
       />

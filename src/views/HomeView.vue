@@ -22,8 +22,8 @@ const pending = computed(() => tasks().filter((i) => !i.done).length);
     <PipMascot follow-cursor :class="{ happy }" @click="openChat($router)" />
     <h1>{{ greeting }}, {{ currentParent?.name ?? family[0] }}!</h1>
     <p>
-      Heute: {{ count }} {{ count === 1 ? "Termin" : "Termine" }} und
-      {{ pending }} {{ pending === 1 ? "offene Aufgabe" : "offene Aufgaben" }}
+      Heute {{ count }} {{ count === 1 ? "Termin" : "Termine" }} · {{ pending }}
+      {{ pending === 1 ? "offene Aufgabe" : "offene Aufgaben" }}
     </p>
     <ChatComposer />
   </section>

@@ -36,8 +36,7 @@ async function changePassword() {
       return;
     }
     closeChange();
-    passwordMessage.value =
-      "Passwort geändert. Andere Geräte wurden abgemeldet.";
+    passwordMessage.value = "Passwort geändert. Andere Geräte wurden abgemeldet.";
   } catch {
     passwordMessage.value = "Keine Verbindung. Bitte erneut versuchen.";
   } finally {
@@ -53,12 +52,10 @@ async function signOut() {
 </script>
 
 <template>
-  <article class="auth-panel">
+  <article v-if="parent" class="auth-panel">
     <h2>Konto</h2>
     <div class="auth-account">
-      <span class="auth-avatar" aria-hidden="true">{{
-        parent.name?.[0] ?? "?"
-      }}</span>
+      <span class="auth-avatar" aria-hidden="true">{{ parent.name?.[0] ?? "?" }}</span>
       <div>
         <strong>{{ parent.name }}</strong>
         <small>{{ parent.email }}</small>

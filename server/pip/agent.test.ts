@@ -2,6 +2,10 @@ import { test, expect } from "bun:test";
 import { Database } from "bun:sqlite";
 import { zipSync, strToU8 } from "fflate";
 import Anthropic from "@anthropic-ai/sdk";
+function fixtureBody(init?: RequestInit) {
+  if (typeof init?.body !== "string") throw new Error("Expected a JSON body");
+  return init.body;
+}
 import { startPip } from "./agent.ts";
 import { localCalendar } from "../local-calendar.ts";
 import { householdApi } from "../household.ts";
@@ -61,7 +65,7 @@ function scriptedTools(day: string, id: string) {
   ] as const;
   let index = 0;
   const transport = (async (_url, init) => {
-    const { system, model, messages } = JSON.parse(String(init?.body));
+    const { system, model, messages } = JSON.parse(fixtureBody(init));
     expect(model).toBe("claude-haiku-5-5");
     expect(system.at(-1).cache_control.type).toBe("ephemeral");
     expect(messages.at(-1).content.at(-1).cache_control.type).toBe("ephemeral");
@@ -71,14 +75,18 @@ function scriptedTools(day: string, id: string) {
   }) as typeof fetch;
   return { transport, count: () => index };
 }
-function documentClient() {
+function documentClient(deleted: string[] = []) {
   return new Anthropic({
     apiKey: "offline",
     maxRetries: 0,
     fetch: async (url, init) => {
-      const path = new URL(String(url)).pathname;
+      const path = new URL(url instanceof Request ? url.url : url).pathname;
+      if (init && init.method === "DELETE") {
+        deleted.push(path);
+        return Response.json({ deleted: true });
+      }
       if (path === "/v1/messages") {
-        const body = JSON.parse(String(init?.body));
+        const body = JSON.parse(fixtureBody(init));
         expect(body.cache_control).toEqual({ type: "ephemeral", ttl: "5m" });
         expect(body.model).toBe("claude-haiku-5-5");
         expect(
@@ -135,10 +143,11 @@ test("Haiku adapter reads, proposes a reschedule and generates two documents", a
   );
   const id = (await readWeek(services, day)).events[0].id;
   const { transport, count } = scriptedTools(day, id);
-  const client = documentClient();
+  const deleted: string[] = [];
+  const client = documentClient(deleted);
   const old = process.env.ANTHROPIC_API_KEY;
   process.env.ANTHROPIC_API_KEY = "offline";
-  const runtime = await startPip(services, ":memory:", { transport, client });
+  const runtime = startPip(services, db, { transport, client });
   try {
     const ask = (message: string) =>
       runtime.respond({ message, history: "", day, id: crypto.randomUUID() });
@@ -151,11 +160,18 @@ test("Haiku adapter reads, proposes a reschedule and generates two documents", a
       duration: 45,
     });
     const generated = await ask("Erstelle Word und PDF");
-    expect(generated.files?.map((f) => f.name)).toEqual([
-      "Pip.docx",
-      "Pip.pdf",
-    ]);
+    expect(generated.files?.map((f) => f.name)).toEqual(["Pip.docx", "Pip.pdf"]);
     expect(count()).toBe(3);
+    expect(deleted).toEqual(["/v1/files/file_docx", "/v1/files/file_pdf"]);
+    // Every Flue request (including ones the fixture rejects) and the
+    // document request are booked and no reservation stays open.
+    const usage = runtime.usage();
+    expect(usage.calls).toBeGreaterThanOrEqual(count() + 1);
+    expect(usage).toMatchObject({
+      documentCalls: 1,
+      pending: 0,
+      tokens: { input: 300, output: 30 },
+    });
   } finally {
     await runtime.stop();
     db.close();
@@ -163,3 +179,31 @@ test("Haiku adapter reads, proposes a reschedule and generates two documents", a
     else process.env.ANTHROPIC_API_KEY = old;
   }
 }, 20000);
+
+test("an exhausted monthly budget answers without calling the provider", async () => {
+  const db = new Database(":memory:");
+  const services = { calendar: localCalendar(db), household: householdApi(db) };
+  let calls = 0;
+  const transport = (async () => {
+    calls++;
+    throw new Error("unexpected");
+  }) as unknown as typeof fetch;
+  const old = process.env.PIP_MONTHLY_BUDGET_USD;
+  process.env.PIP_MONTHLY_BUDGET_USD = "0";
+  const runtime = startPip(services, db, { transport, client: documentClient() });
+  try {
+    const answer = await runtime.respond({
+      message: "Hallo",
+      history: "",
+      day: "2026-12-16",
+      id: crypto.randomUUID(),
+    });
+    expect(answer.body).toContain("Budget");
+    expect(calls).toBe(0);
+  } finally {
+    await runtime.stop();
+    db.close();
+    if (old === undefined) delete process.env.PIP_MONTHLY_BUDGET_USD;
+    else process.env.PIP_MONTHLY_BUDGET_USD = old;
+  }
+});

@@ -29,7 +29,7 @@ async function calendarHarness() {
   const data = new Map();
   const calls = [];
   globalThis.fetch = async (url, options) => {
-    if (url.startsWith("/api/household"))
+    if (typeof url === "string" && url.startsWith("/api/household"))
       return household(new Request("http://kinly" + url, options));
     const method = options.method ?? "GET";
     calls.push([method, url, options.headers]);
@@ -70,7 +70,7 @@ async function calendarHarness() {
     router,
     kidsWeek,
     household,
-    close() {
+    close: () => {
       app.unmount();
       db.close();
     },
@@ -82,8 +82,7 @@ test("Google mode reads fresh events, syncs shared tasks and invalidates after w
   const { schedule, tasks, addItem } = await import("@/stores/items");
   const { dayKey } = await import("@/utils/dates");
   const today = dayKey(new Date());
-  const { actions, calls, router, kidsWeek, household, close } =
-    await calendarHarness();
+  const { actions, calls, router, kidsWeek, household, close } = await calendarHarness();
   const flush = () => Bun.sleep(10);
   try {
     await flush();
@@ -108,9 +107,7 @@ test("Google mode reads fresh events, syncs shared tasks and invalidates after w
     await nextTick();
     expect(schedule(today)[0]).toMatchObject(entry);
     expect(stored.get("kinly-items") ?? "").not.toContain(entry.title);
-    expect(await actions.write({ ...schedule(today)[0], time: "17:30" })).toBe(
-      true,
-    );
+    expect(await actions.write({ ...schedule(today)[0], time: "17:30" })).toBe(true);
     await nextTick();
     expect(schedule(today)[0].time).toBe("17:30");
     expect(calls.find(([m]) => m === "PATCH")[2]["If-Match"]).toBe('"v1"');
@@ -147,22 +144,58 @@ test("the wall sends only a bearer token, ignores stale replies and clears event
     offset.value = 1;
     await nextTick();
     expect(calls[1].url).toBe("/api/wall/week?offset=1");
-    calls[1].resolve(
-      Response.json({ today: today.value, events: [{ title: "Next" }] }),
-    );
+    calls[1].resolve(Response.json({ today: today.value, events: [{ title: "Next" }] }));
     await Bun.sleep(1);
-    calls[0].resolve(
-      Response.json({ today: today.value, events: [{ title: "Old" }] }),
-    );
+    calls[0].resolve(Response.json({ today: today.value, events: [{ title: "Old" }] }));
     await Bun.sleep(1);
     expect(googleEvents.value[0].title).toBe("Next");
+    const outage = wall.loadWall();
+    calls[2].resolve(new Response(null, { status: 502 }));
+    await outage;
+    expect(wall.stale.value).toBe(true);
+    expect(googleEvents.value[0].title).toBe("Next");
     const refresh = wall.loadWall();
-    calls[2].resolve(new Response(null, { status: 401 }));
+    calls[3].resolve(new Response(null, { status: 401 }));
     await refresh;
     expect(googleEvents.value).toEqual([]);
     expect(wall.wallError.value).toContain("gesperrt");
+    expect(wall.stale.value).toBe(false);
   } finally {
     scope.stop();
+    globalThis.fetch = original;
+  }
+});
+
+test("the wall returns home after inactivity and stops showing expired offline data", async () => {
+  const { setSystemTime } = await import("bun:test");
+  const { ref, effectScope } = await import("vue");
+  const { useWallWeek } = await import("@/composables/useWallWeek");
+  const { googleEvents } = await import("@/stores/items");
+  const original = globalThis.fetch;
+  const scope = effectScope();
+  const today = ref("2026-03-26"),
+    offset = ref(1);
+  try {
+    setSystemTime(new Date(2026, 2, 26, 10));
+    globalThis.fetch = async () =>
+      Response.json({ today: today.value, events: [{ title: "Plan" }] });
+    const wall = scope.run(() => useWallWeek("sample", today, offset));
+    await Bun.sleep(5);
+    setSystemTime(new Date(2026, 2, 26, 10, 4));
+    await wall.loadWall();
+    await Bun.sleep(5);
+    expect(offset.value).toBe(0);
+    expect(googleEvents.value).toHaveLength(1);
+    globalThis.fetch = async () => {
+      throw new Error("no connection");
+    };
+    setSystemTime(new Date(2026, 2, 26, 10, 20));
+    await wall.loadWall();
+    expect(googleEvents.value).toHaveLength(0);
+    expect(wall.stale.value).toBe(false);
+  } finally {
+    scope.stop();
+    setSystemTime();
     globalThis.fetch = original;
   }
 });

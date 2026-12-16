@@ -5,8 +5,7 @@
   place-items: center;
   padding: 24px 16px;
   background:
-    radial-gradient(circle at 20% 10%, var(--tint), transparent 55%),
-    var(--page);
+    radial-gradient(circle at 20% 10%, var(--tint), transparent 55%), var(--page);
 }
 .auth-card {
   width: min(100%, 400px);
@@ -281,4 +280,38 @@
 .auth-codes code {
   font-size: 15px;
   letter-spacing: 0.04em;
+}
+.auth-card .auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  font-size: 1.55rem;
+  margin-top: -12px;
+}
+.auth-brand .pip {
+  width: clamp(58px, 11svh, 94px);
+  margin: 0;
+  pointer-events: none;
+  flex: none;
+}
+.auth-brand .pip:before {
+  left: 20%;
+}
+@media (max-height: 700px), (max-width: 430px) {
+  .auth-screen {
+    padding: max(12px, env(safe-area-inset-top)) 12px
+      max(12px, env(safe-area-inset-bottom));
+  }
+  .auth-card {
+    padding: 22px 20px;
+  }
+  .auth-card form {
+    gap: 11px;
+  }
+  .auth-card .auth-brand {
+    margin-bottom: 10px;
+  }
+  .auth-brand .pip {
+    width: 58px;
+  }
 }

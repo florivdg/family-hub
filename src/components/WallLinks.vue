@@ -8,6 +8,7 @@ import { notify } from "@/stores/ui";
 
 const local = location.hostname === "localhost";
 const label = ref("Küche");
+/** @type {import("vue").Ref<{id:string,url:string}|null>} */
 const issued = ref(null);
 const qr = ref("");
 async function request(path = "", method = "GET", body) {
@@ -21,10 +22,9 @@ async function request(path = "", method = "GET", body) {
 }
 const links = useQuery({ key: ["walls"], query: () => request() });
 const { mutate, isLoading } = useMutation({
+  /** @param {string|null} id */
   mutation: (id) =>
-    id
-      ? request("/" + id, "DELETE")
-      : request("", "POST", { label: label.value }),
+    id ? request("/" + id, "DELETE") : request("", "POST", { label: label.value }),
   async onSuccess(result, id) {
     links.refetch();
     if (id) {
@@ -52,12 +52,12 @@ function revoke(link) {
     <h2>Wanddisplay</h2>
     <div class="auth-step">
       <p class="auth-muted">
-        Wer den Link hat, kann ohne Anmeldung die Kinderansicht lesen. Sie zeigt
-        die aktuelle Woche und je vier Wochen davor und danach.
+        Wer den Link hat, kann ohne Anmeldung die Kinderansicht lesen. Sie zeigt die
+        aktuelle Woche und je vier Wochen davor und danach.
       </p>
       <p v-if="local" class="auth-muted">
-        Dieser Testlink funktioniert nur auf diesem Rechner. Für das iPad den
-        Link auf dem HTTPS-Server erstellen.
+        Dieser Testlink funktioniert nur auf diesem Rechner. Für das iPad den Link auf dem
+        HTTPS-Server erstellen.
       </p>
       <form class="auth-inline" @submit.prevent="mutate(null)">
         <input
@@ -71,12 +71,7 @@ function revoke(link) {
           Link erstellen
         </button>
       </form>
-      <WallLinkDetails
-        v-if="issued"
-        :url="issued.url"
-        :qr="qr"
-        @close="issued = null"
-      />
+      <WallLinkDetails v-if="issued" :url="issued.url" :qr="qr" @close="issued = null" />
       <button v-if="links.error.value" @click="links.refetch()">
         Links erneut laden
       </button>
@@ -84,15 +79,10 @@ function revoke(link) {
         <li v-for="link in links.data.value" :key="link.id">
           <Monitor />
           <div>
-            <strong>{{ link.label }}</strong><small>{{
-              new Date(link.created).toLocaleString("de-DE")
-            }}</small>
+            <strong>{{ link.label }}</strong
+            ><small>{{ new Date(link.created).toLocaleString("de-DE") }}</small>
           </div>
-          <button
-            class="auth-danger compact"
-            :disabled="isLoading"
-            @click="revoke(link)"
-          >
+          <button class="auth-danger compact" :disabled="isLoading" @click="revoke(link)">
             Sperren
           </button>
         </li>

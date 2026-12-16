@@ -1,9 +1,10 @@
-<script setup>
+<script setup lang="ts">
 import { UsersRound } from "@lucide/vue";
 import { personColor } from "@/utils/calendarDisplay";
 import MemberAvatar from "@/components/family/MemberAvatar.vue";
-defineProps({ event: Object, wall: Boolean });
-const pictures = {
+import type { CalendarEvent } from "@/composables/useCalendar";
+defineProps<{ event: CalendarEvent; wall?: boolean }>();
+const pictures: Record<string, string> = {
   "🎒": "backpack",
   "⚽": "soccer_ball",
   "🍝": "spaghetti",
@@ -25,7 +26,7 @@ const pictures = {
   "🪁": "kite",
   "🍦": "soft_ice_cream",
 };
-const shortTitles = {
+const shortTitles: Record<string, string> = {
   "Kinder zur Schule bringen": "Schule",
   Fußballtraining: "Fußball",
   Familienessen: "Abendessen",
@@ -40,9 +41,7 @@ const shortTitles = {
       :src="`/week/${pictures[event.emoji]}.webp`"
       alt=""
     />
-    <span v-else class="picture" aria-hidden="true">{{
-      event.emoji || "📅"
-    }}</span>
+    <span v-else class="picture" aria-hidden="true">{{ event.emoji || "📅" }}</span>
     <strong>{{ shortTitles[event.title] ?? event.title }}</strong>
     <div class="who">
       <time :datetime="event.allDay ? event.day : event.time">{{

@@ -25,7 +25,8 @@
   display: flex;
   flex-direction: column;
   margin: auto;
-  width: min(680px, 100%);
+  width: min(740px, 100%);
+  min-width: 0;
   height: calc(100dvh - 156px);
   min-height: 410px;
 }
@@ -62,7 +63,10 @@
   max-height: none;
   flex: 1;
   overflow: auto;
-  padding-right: 6px;
+  padding: 6px;
+  overscroll-behavior: contain;
+  min-height: 0;
+  line-height: 1.55;
 }
 .conversation .composer {
   width: 100%;
@@ -326,23 +330,25 @@
 .chat-head:has(.chat-threads) {
   padding-left: 48px;
 }
-.chat-head:has(.chat-threads) .pip {
+.chat-mascot {
   flex: none;
 }
 .chat-threads {
   margin-left: auto;
   display: flex;
-  gap: 8px;
+  gap: 6px;
   align-items: center;
   min-width: 0;
-  max-width: 52%;
+  flex: 1;
+  max-width: 65%;
 }
 .chat-threads .circle {
   position: static;
 }
 .chat-threads select {
+  flex: 1;
+  margin: 0;
   min-width: 0;
-  max-width: 100%;
   padding: 8px 10px;
   border: 1px solid var(--line, currentColor);
   border-radius: 12px;
@@ -368,6 +374,10 @@
 .drawer .chat-head:has(.chat-threads) {
   padding-left: 42px;
   padding-right: 42px;
+  gap: 6px;
+}
+.drawer .chat-head .chat-threads {
+  max-width: none;
 }
 .drawer .chat-head:has(.chat-threads) h2 {
   display: none;
@@ -379,7 +389,187 @@
   .chat-head:has(.chat-threads) h2 {
     display: none;
   }
-  .chat-threads {
-    max-width: 72%;
+}
+@media (max-width: 760px) {
+  .drawer .chat-head:has(.chat-threads) {
+    padding-inline: 50px 0;
+  }
+  .conversation .chat-head .chat-threads {
+    max-width: none;
+  }
+}
+.chat-threads button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.chat-danger {
+  color: light-dark(#ae2641, #ff9aab);
+}
+.chat-dialog {
+  width: min(400px, 92vw);
+  background: var(--surface);
+  color: inherit;
+  border: 1px solid var(--line);
+  padding: 24px;
+  border-radius: 22px;
+  box-shadow: 0 16px 48px #20183224;
+}
+.chat-dialog::backdrop {
+  background: #17112666;
+}
+.chat-dialog form {
+  display: grid;
+  gap: 20px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.chat-dialog form > div {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.chat-dialog button {
+  min-height: 44px;
+  padding-inline: 16px;
+  border-radius: 24px;
+  font-weight: 600;
+}
+.chat-delete,
+.chat-delete:hover {
+  background: #b42642;
+  color: white;
+}
+.message {
+  margin-bottom: 16px;
+  overflow-wrap: anywhere;
+}
+.message .mine {
+  margin-bottom: 0;
+  white-space: pre-wrap;
+}
+.message :is(.files, .proposal, .answer) {
+  margin: 12px 0 0;
+}
+.chat-copy {
+  min-height: 36px;
+  padding-inline: 8px;
+  font-weight: 500;
+  font-size: 13px;
+  gap: 5px;
+  color: var(--muted);
+  border-radius: 12px;
+}
+.outgoing .chat-copy {
+  margin-left: auto;
+}
+.message .chat-copy svg {
+  width: 15px;
+  height: 15px;
+}
+.chat-copy:is(:hover, :focus-visible) {
+  background: var(--soft);
+  color: var(--accent);
+}
+.pip-reply {
+  line-height: 1.65;
+  letter-spacing: -0.01em;
+  padding: 4px 8px;
+  user-select: text;
+}
+.pip-reply p {
+  background: none;
+  padding: 0;
+  width: auto;
+  max-width: none;
+  white-space: normal;
+}
+.pip-reply :is(p, ul, ol, blockquote, pre, hr, .reply-table) {
+  margin: 0 0 0.85em;
+}
+.pip-reply :is(h1, h2, h3, h4, h5, h6) {
+  font:
+    700 1.04em/1.35 "Manrope Variable",
+    sans-serif;
+  color: inherit;
+  letter-spacing: -0.02em;
+  margin: 1.25em 0 0.48em;
+}
+.pip-reply :is(h1, h2) {
+  font-size: 1.22em;
+}
+.pip-reply :is(ul, ol) {
+  padding-left: 1.5em;
+}
+.pip-reply li + li,
+.pip-reply li :is(ul, ol) {
+  margin-top: 0.3em;
+}
+.pip-reply li::marker {
+  color: var(--accent);
+  font-weight: 650;
+}
+.pip-reply blockquote {
+  border-inline-start: 3px solid var(--strong);
+  padding: 0.5em 1em;
+  background: var(--soft);
+  border-radius: 0 12px 12px 0;
+}
+.pip-reply hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.pip-reply a {
+  display: inline;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+.pip-reply code {
+  font:
+    0.9em/1.55 ui-monospace,
+    monospace;
+  border-radius: 5px;
+  padding: 0.1em 0.3em;
+  background: var(--soft);
+}
+.pip-reply :is(pre, .reply-table) {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.pip-reply pre {
+  padding: 14px;
+  background: var(--soft);
+}
+.pip-reply pre code {
+  padding: 0;
+}
+.pip-reply table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 0.94em;
+  overflow-wrap: normal;
+}
+.pip-reply :is(th, td) {
+  padding: 0.6em 0.8em;
+  vertical-align: top;
+}
+.pip-reply th {
+  background: var(--soft);
+}
+.pip-reply td {
+  border-top: 1px solid var(--line);
+}
+.pip-reply > :first-child {
+  margin-top: 0;
+}
+.pip-reply > :last-child,
+.pip-reply :is(li, blockquote) > :last-child {
+  margin-bottom: 0;
+}
+@media (pointer: coarse) {
+  .chat-copy {
+    min-height: 44px;
   }
 }

@@ -1,4 +1,4 @@
-import { onUnmounted, watch } from "vue";
+import { onUnmounted, watch, ref } from "vue";
 import { useRouter } from "vue-router";
 import { useMutation, useQuery, useQueryCache } from "@pinia/colada";
 import { family, roles } from "@/stores/family";
@@ -52,20 +52,28 @@ function changes(item, known) {
 }
 
 function useWrites(snapshot, cache) {
+  /** @type {import("vue").Ref<string[]>} */
+  const drafts = ref([]);
   let busy = 0;
   let timer;
   let queue = Promise.resolve();
 
   // Serialize writes so each one sends the version the previous one produced.
-  function enqueue(job) {
+  function enqueue(job, recover) {
     busy++;
     cache.cancelQueries({ key: ["household"] });
     queue = queue
       .then(job)
       .catch((error) => {
-        notify(error.message);
-        clearTimeout(timer);
-        timer = undefined;
+        if (recover) {
+          const content = recover();
+          if (!drafts.value.includes(content)) drafts.value.push(content);
+        }
+        notify(
+          error instanceof Conflict
+            ? error.message
+            : "Speichern nicht bestätigt. Bitte prüfen.",
+        );
       })
       .finally(() => {
         if (--busy === 0) {
@@ -78,6 +86,7 @@ function useWrites(snapshot, cache) {
 
   return {
     enqueue,
+    drafts,
     idle: () => !busy,
     pending: () => !!timer,
     debounce(job) {
@@ -98,15 +107,18 @@ function useFamilySync({ enqueue, mutateAsync }) {
     if (!knownFamily || family.join("\n") === knownFamily.join("\n")) return;
     const members = [...family];
     knownFamily = members;
-    enqueue(async () => {
-      const saved = await mutateAsync({
-        path: "/family",
-        method: "PUT",
-        body: { members },
-        version: familyVersion,
-      });
-      familyVersion = saved.version;
-    });
+    enqueue(
+      async () => {
+        const saved = await mutateAsync({
+          path: "/family",
+          method: "PUT",
+          body: { members },
+          version: familyVersion,
+        });
+        familyVersion = saved.version;
+      },
+      () => members.join(", "),
+    );
   }
   watch(family, saveFamily, { deep: true });
 
@@ -119,6 +131,17 @@ function useFamilySync({ enqueue, mutateAsync }) {
       currentParent.value.name = family[currentParent.value.person];
   };
 }
+function draftText(task) {
+  return [
+    task.title,
+    task.notes,
+    task.due,
+    family[task.person] ?? "Alle",
+    task.done ? "Erledigt" : "Offen",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
 function useTaskSync({ known, enqueue, mutateAsync, debounce }) {
   function flush() {
     for (const item of sharedTasks.value) {
@@ -126,16 +149,19 @@ function useTaskSync({ known, enqueue, mutateAsync, debounce }) {
       const patch = before && changes(item, before);
       if (!patch) continue;
       known.set(item.id, { ...before, ...patch });
-      enqueue(async () => {
-        const row = await mutateAsync({
-          path: "/tasks/" + item.id,
-          method: "PATCH",
-          body: patch,
-          version: item.version,
-        });
-        known.set(row.id, row);
-        item.version = row.version;
-      });
+      enqueue(
+        async () => {
+          const row = await mutateAsync({
+            path: "/tasks/" + item.id,
+            method: "PATCH",
+            body: patch,
+            version: item.version,
+          });
+          known.set(row.id, row);
+          item.version = row.version;
+        },
+        () => draftText(item),
+      );
     }
   }
   watch(
@@ -161,40 +187,44 @@ function installTaskCreation({ known, enqueue, mutateAsync }, router) {
       notes: item.notes || undefined,
     };
     sharedTasks.value.unshift(draft);
-    enqueue(async () => {
-      const row = await mutateAsync({
-        path: "/tasks",
-        method: "POST",
-        body: {
-          title: draft.title,
-          person: draft.person,
-          done: draft.done,
-          due: draft.due ?? null,
-          notes: draft.notes ?? "",
-        },
-      });
-      known.set(row.id, row);
-      const index = sharedTasks.value.findIndex((task) => task.id === draft.id);
-      // Deleted before the server answered: remove it there too.
-      if (index < 0)
-        return mutateAsync({
-          path: "/tasks/" + row.id,
-          method: "DELETE",
-          version: row.version,
+    enqueue(
+      async () => {
+        const row = await mutateAsync({
+          path: "/tasks",
+          method: "POST",
+          body: {
+            title: draft.title,
+            person: draft.person,
+            done: draft.done,
+            due: draft.due ?? null,
+            notes: draft.notes ?? "",
+          },
         });
-      // Keep edits made while the task was being created; flush sends them.
-      const current = sharedTasks.value[index];
-      if (router.currentRoute.value.path === "/aufgaben/" + draft.id)
-        router.replace("/aufgaben/" + row.id);
-      const kept = {};
-      for (const key of fields) kept[key] = current[key];
-      sharedTasks.value[index] = {
-        ...row,
-        ...kept,
-        id: row.id,
-        version: row.version,
-      };
-    });
+        known.set(row.id, row);
+        const index = sharedTasks.value.findIndex((task) => task.id === draft.id);
+        // Deleted before the server answered: remove it there too.
+        if (index < 0)
+          return mutateAsync({
+            path: "/tasks/" + row.id,
+            method: "DELETE",
+            version: row.version,
+          });
+        // Keep edits made while the task was being created; flush sends them.
+        const current = sharedTasks.value[index];
+        if (router.currentRoute.value.path === "/aufgaben/" + draft.id)
+          router.replace("/aufgaben/" + row.id);
+        const kept = {};
+        for (const key of fields) kept[key] = current[key];
+        sharedTasks.value[index] = {
+          ...row,
+          ...kept,
+          id: row.id,
+          version: row.version,
+        };
+        notify("Aufgabe hinzugefügt");
+      },
+      () => draftText(draft),
+    );
   };
 }
 function installTaskRemoval({ known, enqueue, mutateAsync }) {
@@ -202,7 +232,7 @@ function installTaskRemoval({ known, enqueue, mutateAsync }) {
     const index = sharedTasks.value.indexOf(item);
     if (index < 0) return;
     sharedTasks.value.splice(index, 1);
-    notify("Eintrag gelöscht", () => household.create(item));
+    notify("Eintrag gelöscht", () => household.create?.(item));
     if (typeof item.id !== "number") return;
     known.delete(item.id);
     enqueue(() =>
@@ -224,8 +254,7 @@ function useHouseholdRefresh(snapshot, { idle, pending, debounce }, flush) {
       flush();
     }
   }
-  const visible = () =>
-    document.hidden ? flushSoon() : idle() && snapshot.refresh();
+  const visible = () => (document.hidden ? flushSoon() : idle() && snapshot.refresh());
   document.addEventListener("focusout", flushSoon);
   document.addEventListener("visibilitychange", visible);
   onUnmounted(() => {
@@ -245,6 +274,7 @@ export function useHousehold() {
     staleTime: 10000,
   });
   const { mutateAsync } = useMutation({
+    /** @param {{path:string,method:string,body?:object,version?:number}} change */
     mutation: ({ path, method, body, version }) =>
       request(path, {
         method,
@@ -271,5 +301,5 @@ export function useHousehold() {
     },
     { immediate: true },
   );
-  return snapshot;
+  return { ...snapshot, drafts: sync.drafts };
 }

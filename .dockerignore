@@ -1,0 +1,22 @@
+# Only application inputs go to the Docker builder.
+**
+!package.json
+!bun.lock
+!vite.config.js
+!tsconfig.json
+!index.html
+!src/
+!src/**
+!public/
+!public/**
+!server/
+!server/**
+!deploy/
+!deploy/backup.ts
+**/*.test.ts
+**/*.key
+**/*.pem
+**/*.local
+**/*.sqlite*
+**/.env*
+**/*service-account*.json

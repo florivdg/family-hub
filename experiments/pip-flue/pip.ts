@@ -13,31 +13,19 @@ import { sqlite, start } from "@flue/runtime/node";
 import { MODEL, pipProvider } from "../../server/pip/provider.ts";
 import Anthropic from "@anthropic-ai/sdk";
 import * as v from "valibot";
-import {
-  filename,
-  formats,
-  makeArtifacts,
-  type WeekEvent,
-} from "./artifacts.ts";
+import { filename, formats, makeArtifacts, type WeekEvent } from "./artifacts.ts";
 
 const [dir, action] = process.argv.slice(2);
 const live = process.env.PIP_LIVE === "1";
 const offline = live ? null : await import("./offline.ts");
-const client = offline
-  ? offline.fixtureClient()
-  : new Anthropic({ maxRetries: 0 });
+const client = offline ? offline.fixtureClient() : new Anthropic({ maxRetries: 0 });
 
 const receipt = join(dir, "receipt.txt");
 let generation: ReturnType<typeof makeArtifacts> | undefined;
 
 function reportFailure(error: Error) {
   if (error instanceof Anthropic.APIError) {
-    console.error(
-      "Hosted tool error:",
-      error.status,
-      error.type,
-      error.requestID,
-    );
+    console.error("Hosted tool error:", error.status, error.type, error.requestID);
   } else {
     console.error("Document generation failed:", error.message);
   }

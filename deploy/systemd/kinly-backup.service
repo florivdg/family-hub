@@ -1,0 +1,14 @@
+[Unit]
+Description=Kinly encrypted backup
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+# Path of the Kinly checkout on the VPS.
+WorkingDirectory=/opt/kinly
+EnvironmentFile=-/etc/kinly/offsite.env
+ExecStart=/opt/kinly/deploy/kinly-compose run --rm --no-deps backup create
+ExecStartPost=/opt/kinly/deploy/offsite.sh
+Nice=10
+IOSchedulingClass=idle

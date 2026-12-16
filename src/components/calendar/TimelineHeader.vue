@@ -1,14 +1,14 @@
-<script setup>
+<script setup lang="ts">
 import { personColor } from "@/utils/calendarDisplay";
-import { useCalendar } from "@/composables/useCalendar";
+import { useCalendar, type CalendarEvent } from "@/composables/useCalendar";
 import { computed } from "vue";
 import { today } from "@/stores/clock";
 import { dateLabel } from "@/utils/calendarDisplay";
-const dragged = defineModel("dragged");
-defineEmits(["drop"]);
-const { timelineDays } = defineProps({ timelineDays: Array });
+const dragged = defineModel<CalendarEvent | null>("dragged", { required: true });
+defineEmits<{ drop: [day: string, time?: string] }>();
+const { timelineDays } = defineProps<{ timelineDays: string[] }>();
 const { mode, days, events, link, update } = useCalendar();
-const allDay = (d) => events(d).filter((i) => i.allDay);
+const allDay = (d: string) => events(d).filter((i) => i.allDay);
 const hasAllDay = computed(() => timelineDays.some((d) => allDay(d).length));
 const showHeader = computed(() => mode.value === "Woche" || hasAllDay.value);
 </script>

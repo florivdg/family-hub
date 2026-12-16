@@ -32,14 +32,13 @@ async function install() {
       installieren<Download />
     </button>
     <p v-if="help && apple">
-      Öffne Kinly in Safari. Tippe auf „Teilen“ <Share aria-hidden="true" /> und
-      dann auf „Zum Home-Bildschirm“. Wähle „Als Web-App öffnen“ und
-      „Hinzufügen“.
+      Öffne Kinly in Safari. Tippe auf „Teilen“ <Share aria-hidden="true" /> und dann auf
+      „Zum Home-Bildschirm“. Wähle „Als Web-App öffnen“ und „Hinzufügen“.
     </p>
     <p v-else-if="help">
       Öffne das Menü deines Browsers und wähle „App installieren“ oder „Zum
-      Startbildschirm hinzufügen“. Falls die Option fehlt, öffne Kinly in einem
-      regulären Browserfenster.
+      Startbildschirm hinzufügen“. Falls die Option fehlt, öffne Kinly in einem regulären
+      Browserfenster.
     </p>
   </div>
 </template>

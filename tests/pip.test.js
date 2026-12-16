@@ -1,4 +1,5 @@
 import { test, expect } from "bun:test";
+import { renderReply } from "@/components/chat/markdown";
 import { createRenderer } from "vue";
 import { createPinia } from "pinia";
 import { PiniaColada, useQuery } from "@pinia/colada";
@@ -10,8 +11,7 @@ async function parentSession() {
     documentElement: { dataset: { calendar: "google" } },
   };
   const ownStorage = !globalThis.localStorage;
-  if (ownStorage)
-    globalThis.localStorage = { getItem: () => null, setItem() {} };
+  if (ownStorage) globalThis.localStorage = { getItem: () => null, setItem() {} };
   const { currentParent } = await import("@/stores/session");
   currentParent.value = {
     id: "p1",
@@ -56,6 +56,23 @@ function readThread(state, url) {
     messages: structuredClone(state.messages),
   });
 }
+function mockThreads(state, url, method, options) {
+  if (url === "/api/pip")
+    return Response.json({
+      enabled: true,
+      threads: state.thread ? [{ id: state.thread, title: state.title }] : [],
+    });
+  if (url === "/api/pip/threads/" + state.thread && method === "PATCH") {
+    state.title = JSON.parse(options.body).title;
+    return Response.json({ id: state.thread, title: state.title });
+  }
+  if (url === "/api/pip/threads/" + state.thread && method === "DELETE") {
+    state.thread = null;
+    state.messages = [];
+    return new Response(null, { status: 204 });
+  }
+  return readThread(state, url);
+}
 function mockPip() {
   const state = { polls: 0, messages: [] };
   const calls = [];
@@ -68,13 +85,12 @@ function mockPip() {
       events++;
       return Response.json([]);
     }
-    if (method === "GET" && url === "/api/pip")
-      return Response.json({ enabled: true, threads: [] });
-    if (method === "GET") return readThread(state, url);
+    if (method !== "POST") return mockThreads(state, url, method, options);
     if (url === "/api/pip") {
       const { message, id, thread } = JSON.parse(options.body);
 
       state.thread = thread;
+      state.title = message;
       state.messages.push({ id, mine: true, body: message, status: "pending" });
       return new Response(null, { status: 202 });
     }
@@ -169,9 +185,87 @@ test("Pip sends, polls while pending and confirms calendar proposals", async () 
     expect(pip.messages.value[1].proposal.state).toBe("confirmed");
     expect(fileSize(2048)).toBe("2 KB");
     await checkThreadSwitch(pip, calls);
+    await checkThreadActions(pip, calls);
   } finally {
     app.unmount();
     globalThis.fetch = original;
+    cleanup();
+  }
+});
+
+async function checkThreadActions(pip, calls) {
+  const id = pip.thread.value;
+  expect(await pip.rename(id, "  Schulwoche  ")).toBe(true);
+  expect(pip.threads.value[0].title).toBe("Schulwoche");
+  expect(pip.messages.value[1].proposal.state).toBe("confirmed");
+  expect(await pip.remove(id)).toBe(true);
+  await flush();
+  expect(pip.thread.value).not.toBe(id);
+  expect(pip.messages.value).toEqual([]);
+  expect(pip.threads.value).toEqual([]);
+  for (const method of ["PATCH", "DELETE"]) {
+    const call = calls.find((c) => c.method === method);
+    expect(call.url).toBe("/api/pip/threads/" + id);
+    expect(call.headers).toMatchObject({ "X-Kinly": "pip", "X-Kinly-Parent": "p1" });
+  }
+  expect(pip.open(id)).toBe(true);
+  await flush();
+  expect(pip.messages.value).toEqual([]);
+}
+
+test("Markdown formats replies without inline HTML, remote media or unsafe links", () => {
+  const html = renderReply(
+    [
+      "## Wochenplan",
+      "",
+      "- **Mo** und `Di`",
+      "",
+      "| Tag | Essen |",
+      "| --- | --- |",
+      "| Mi | Reis |",
+      "",
+      "[Plan](https://example.org/plan)",
+      "",
+      "<script>alert(1)</script> <img src=x onerror=alert(1)>",
+      "![Bild](https://example.org/tracker.png)",
+      "[Code](javascript:alert(1)) [Daten](data:text/html,test) [lokal](/admin)",
+      "[Intern](//example.org)",
+      "",
+      "```js",
+      "<b>kein HTML</b>",
+      "```",
+    ].join("\n"),
+  );
+  expect(html).toContain("<h2>Wochenplan</h2>");
+  expect(html).toContain("<li><strong>Mo</strong> und <code>Di</code></li>");
+  expect(html).toContain("<table>");
+  expect(html).toContain("&lt;b&gt;kein HTML&lt;/b&gt;");
+  expect(html).not.toMatch(/<(script|img|iframe)\b/i);
+  expect(html).toContain('rel="noopener noreferrer nofollow"');
+  expect(html.match(/href="[^"]+"/g)).toEqual(['href="https://example.org/plan"']);
+});
+
+test("copy writes the original text and reports denied clipboard access", async () => {
+  const cleanup = await parentSession();
+  const { copyMessage } = await import("@/stores/chat");
+  const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  let value;
+  const clipboard = {
+    writeText: async (text) => {
+      value = text;
+    },
+  };
+  Object.defineProperty(navigator, "clipboard", { value: clipboard, configurable: true });
+  try {
+    expect(await copyMessage("**Mo**\nDi")).toBe(true);
+    expect(value).toBe("**Mo**\nDi");
+    clipboard.writeText = async () => {
+      throw new Error("Denied");
+    };
+    expect(await copyMessage("Nein")).toBe(false);
+  } finally {
+    if (original) Object.defineProperty(navigator, "clipboard", original);
+    else delete navigator.clipboard;
     cleanup();
   }
 });

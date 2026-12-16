@@ -4,7 +4,7 @@ import { seed, withDemoWeek } from "./demoItems";
 let archived = [];
 
 export function loadItems() {
-  const saved = JSON.parse(localStorage.getItem("kinly-items"));
+  const saved = JSON.parse(localStorage.getItem("kinly-items") ?? "null");
   archived = saved?.filter((item) => item.shopping) ?? [];
   if (!saved) return withDemoWeek(seed);
   const active = saved.filter((item) => !item.shopping);

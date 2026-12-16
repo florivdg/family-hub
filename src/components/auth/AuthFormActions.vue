@@ -12,12 +12,7 @@ defineEmits(["cancel"]);
     >
       <slot />
     </button>
-    <button
-      class="auth-link"
-      type="button"
-      :disabled="busy"
-      @click="$emit('cancel')"
-    >
+    <button class="auth-link" type="button" :disabled="busy" @click="$emit('cancel')">
       Abbrechen
     </button>
   </div>

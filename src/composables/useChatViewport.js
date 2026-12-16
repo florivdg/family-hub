@@ -6,7 +6,7 @@ export function useChatViewport() {
   const viewport = globalThis.visualViewport;
   const root = document.documentElement;
   function fit() {
-    if (viewport.scale === 1)
+    if (viewport?.scale === 1)
       root.style.setProperty("--chat-height", viewport.height + "px");
   }
   onMounted(() => {

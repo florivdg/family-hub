@@ -1,9 +1,13 @@
 <script setup>
 import { CircleAlert, RefreshCw } from "@lucide/vue";
-defineProps({ pip: Object });
+defineProps({ pip: { type: Object, required: true } });
 </script>
 <template>
-  <p v-if="pip.live && !pip.enabled.value" class="chat-note" role="status">
+  <p
+    v-if="pip.live && !pip.loading.value && !pip.error.value && !pip.enabled.value"
+    class="chat-note"
+    role="status"
+  >
     Pip ist ausgeschaltet. Zum Aktivieren den Anthropic-Schlüssel auf dem Server
     hinterlegen und Kinly neu starten.
   </p>

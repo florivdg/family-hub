@@ -58,6 +58,7 @@ export function authMessage(error, fallback = "Das hat nicht geklappt.") {
     BACKUP_CODES_NOT_ENABLED: "Für dieses Konto gibt es keine Backup-Codes.",
     INVALID_BACKUP_CODE: "Der Backup-Code stimmt nicht.",
     TOTP_NOT_ENABLED: "Die Authenticator-App ist nicht eingerichtet.",
+    SESSION_NOT_FRESH: "Bitte abmelden und erneut anmelden, um Passkeys zu ändern.",
     AUTH_CANCELLED: "Abgebrochen.",
     PASSKEY_NOT_FOUND: "Dieser Passkey ist nicht bekannt.",
   };

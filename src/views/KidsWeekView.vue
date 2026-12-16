@@ -16,9 +16,10 @@ const today = ref(dayKey(new Date()));
 const offset = ref(0);
 const props = defineProps({ wallToken: String });
 const wall = props.wallToken !== undefined;
-const { wallError, loadWall } = wall
+const { wallError, stale, loadWall } = wall
   ? useWallWeek(props.wallToken, today, offset)
-  : {};
+  : { wallError: ref(""), stale: ref(false), loadWall: () => {} };
+const showWeek = computed(() => !wallError.value || stale.value);
 if (!wall)
   watchEffect(() => {
     kidsWeek.value = shift(monday(today.value), offset.value * 7);
@@ -48,7 +49,7 @@ const range = new Intl.DateTimeFormat("de-DE", {
 
 function refreshDay() {
   if (wall) {
-    if (!document.hidden) loadWall();
+    if (!document.hidden) void loadWall();
     return;
   }
   const now = dayKey(new Date());
@@ -62,11 +63,13 @@ let timer;
 onMounted(() => {
   timer = setInterval(refreshDay, 60_000);
   document.addEventListener("visibilitychange", refreshDay);
+  window.addEventListener("online", refreshDay);
 });
 onUnmounted(() => {
   kidsWeek.value = null;
   clearInterval(timer);
   document.removeEventListener("visibilitychange", refreshDay);
+  window.removeEventListener("online", refreshDay);
 });
 </script>
 
@@ -80,7 +83,7 @@ onUnmounted(() => {
     <button v-if="wallError" class="pill" @click="loadWall">
       {{ wallError }}
     </button>
-    <div v-else class="days">
+    <div v-if="showWeek" class="days">
       <section
         v-for="day in days"
         :key="day.key"

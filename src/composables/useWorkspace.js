@@ -12,21 +12,19 @@ export function useWorkspace() {
     return route.params.id ? "/aufgaben" : route.path;
   });
   function closePanel(date) {
-    const { pip, zeit, ...query } = route.query;
+    const query = { ...route.query };
+    delete query.pip;
+    delete query.zeit;
     if (typeof date === "string") query.datum = date;
     const target = router.resolve({
       path: basePath.value,
       query,
     });
     if (history.state?.back === target.fullPath) router.back();
-    else router.replace(target.fullPath);
+    else void router.replace(target.fullPath);
   }
   function escape(e) {
-    if (
-      e.key === "Escape" &&
-      panel.value &&
-      !document.querySelector(":popover-open")
-    )
+    if (e.key === "Escape" && panel.value && !document.querySelector(":popover-open"))
       closePanel();
   }
   onMounted(() => document.addEventListener("keydown", escape));

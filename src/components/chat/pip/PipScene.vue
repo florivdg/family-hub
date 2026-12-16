@@ -1,7 +1,7 @@
 <script setup>
 import { TresCanvas } from "@tresjs/core";
 import PipModel from "./PipModel.vue";
-defineProps({ gaze: Object, active: Boolean });
+defineProps({ gaze: { type: Object, required: true }, active: Boolean });
 defineEmits(["ready", "error"]);
 </script>
 <template>

@@ -5,7 +5,72 @@ type HttpOptions = {
   index: string;
   api: (request: Request) => Promise<Response>;
   signedIn: (request: Request) => Promise<boolean>;
+  /** Socket addresses of reverse proxies whose X-Forwarded-For is trusted. */
+  trustedProxies?: ReadonlySet<string>;
+  /** Cheap liveness check for /healthz, e.g. a `SELECT 1`. */
+  healthy?: () => boolean;
 };
+
+const securityHeaders: Record<string, string> = {
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "no-referrer",
+  "Cross-Origin-Opener-Policy": "same-origin",
+};
+
+/** Strips the IPv4-mapped IPv6 prefix that Bun reports for IPv4 peers. */
+function normalizeIP(address: string | undefined) {
+  const value = address?.trim();
+  if (!value) return undefined;
+  return value.toLowerCase().startsWith("::ffff:") && value.includes(".")
+    ? value.slice(7)
+    : value;
+}
+
+export function parseTrustedProxies(value: string | undefined) {
+  return new Set(
+    (value ?? "")
+      .split(",")
+      .map((entry) => normalizeIP(entry))
+      .filter((entry): entry is string => !!entry),
+  );
+}
+
+const ipPattern = /^[0-9a-f:.]{2,45}$/i;
+
+/**
+ * The client address used for rate limiting. X-Forwarded-For is only read
+ * when the TCP peer is a configured proxy, and then only its rightmost entry,
+ * which that proxy wrote itself. Anything else a client sends is ignored.
+ */
+function clientAddress(
+  request: Request,
+  socketIP: string | undefined,
+  trustedProxies: ReadonlySet<string>,
+) {
+  const peer = normalizeIP(socketIP);
+  if (peer && trustedProxies.has(peer)) {
+    const forwarded = normalizeIP(
+      request.headers.get("x-forwarded-for")?.split(",").at(-1),
+    );
+    if (forwarded && ipPattern.test(forwarded)) return forwarded;
+  }
+  return peer ?? "127.0.0.1";
+}
+
+function secure(response: Response) {
+  try {
+    for (const [name, value] of Object.entries(securityHeaders))
+      if (!response.headers.has(name)) response.headers.set(name, value);
+    return response;
+  } catch {
+    // Some responses (e.g. Response.redirect) have immutable headers.
+    const copy = new Response(response.body, response);
+    for (const [name, value] of Object.entries(securityHeaders))
+      if (!copy.headers.has(name)) copy.headers.set(name, value);
+    return copy;
+  }
+}
 
 function originGuard(origin: string, local: boolean) {
   const expected = new URL(origin);
@@ -21,14 +86,30 @@ function originGuard(origin: string, local: boolean) {
       const denied = localHost(request, url);
       if (denied) return denied;
     }
-    if (
-      request.headers.has("origin") &&
-      request.headers.get("origin") !== origin
-    )
+    if (request.headers.has("origin") && request.headers.get("origin") !== origin)
       return new Response(null, { status: 403 });
   }
   return checkOrigin;
 }
+
+function health(request: Request, healthy?: () => boolean) {
+  if (request.method !== "GET" && request.method !== "HEAD")
+    return new Response(null, { status: 405 });
+  let ok = true;
+  try {
+    ok = healthy ? healthy() : true;
+  } catch {
+    ok = false;
+  }
+  return new Response(ok ? "ok\n" : "unavailable\n", {
+    status: ok ? 200 : 503,
+    headers: {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
 export function httpHandler({
   origin,
   local,
@@ -36,6 +117,8 @@ export function httpHandler({
   index,
   api,
   signedIn,
+  trustedProxies = new Set(),
+  healthy,
 }: HttpOptions) {
   const checkOrigin = originGuard(origin, local);
   async function photo(request: Request, pathname: string) {
@@ -50,34 +133,39 @@ export function httpHandler({
     if (request.method !== "GET" && request.method !== "HEAD")
       return new Response(null, { status: 405 });
     const name = pathname.slice(1);
-    if (name === "sw.js" || name === "manifest.webmanifest")
-      return pwaFile(name, files);
+    if (name === "sw.js" || name === "manifest.webmanifest") return pwaFile(name, files);
     if (name !== "index.html" && files.has(name))
       return new Response(Bun.file("dist/" + name));
     return new Response(index, {
       headers: {
         "Content-Type": "text/html; charset=utf-8",
         "Cache-Control": "no-store",
-        "Referrer-Policy": "no-referrer",
         "Content-Security-Policy":
-          "frame-ancestors 'none'; base-uri 'self'; object-src 'none'",
+          "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'",
       },
     });
   }
-  return async function handle(request: Request, clientIP?: string) {
+  async function route(request: Request, clientIP?: string) {
     const url = new URL(request.url);
     const { pathname } = url;
+    // Before the origin check so container and proxy probes need no Host.
+    if (pathname === "/healthz") return health(request, healthy);
     const denied = checkOrigin(request, url);
     if (denied) return denied;
     if (pathname.startsWith("/api/")) {
-      if (local)
-        request.headers.set("x-forwarded-for", clientIP ?? "127.0.0.1");
+      request.headers.set(
+        "x-forwarded-for",
+        clientAddress(request, clientIP, local ? new Set() : trustedProxies),
+      );
       const response = await api(request);
       response.headers.set("Cache-Control", "private, no-store");
       return response;
     }
     if (/^\/\d+\.jpg$/.test(pathname)) return photo(request, pathname);
     return serveFile(request, pathname);
+  }
+  return async function handle(request: Request, clientIP?: string) {
+    return secure(await route(request, clientIP));
   };
 }
 
@@ -86,9 +174,7 @@ function pwaFile(name: string, files: Set<string>) {
   return new Response(Bun.file("dist/" + name), {
     headers: {
       "Content-Type":
-        name === "sw.js"
-          ? "text/javascript; charset=utf-8"
-          : "application/manifest+json",
+        name === "sw.js" ? "text/javascript; charset=utf-8" : "application/manifest+json",
       "Cache-Control": "no-cache",
     },
   });

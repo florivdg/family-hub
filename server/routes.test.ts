@@ -1,11 +1,6 @@
 import { test, expect } from "bun:test";
 import { Database } from "bun:sqlite";
-import {
-  generateKeyPairSync,
-  sign,
-  randomBytes,
-  createHash,
-} from "node:crypto";
+import { generateKeyPairSync, sign, randomBytes, createHash } from "node:crypto";
 import { base32 } from "@better-auth/utils/base32";
 import { createOTP } from "@better-auth/utils/otp";
 import { encodeCBOR, type CBORType } from "@levischuck/tiny-cbor";
@@ -75,26 +70,27 @@ test("only provisioned parents can log in", async () => {
     "/events",
     "/household",
     "/pip",
+    "/usage",
     "/walls",
     "/wall/week",
   ])
     expect((await call(path)).status).toBe(401);
+  expect((await call("/auth/sign-up/email", { ...login, name: "Other" })).status).toBe(
+    404,
+  );
+  expect((await call("/auth/passkey/generate-register-options")).ok).toBeFalse();
   expect(
-    (await call("/auth/sign-up/email", { ...login, name: "Other" })).status,
-  ).toBe(404);
-  expect(
-    (await call("/auth/passkey/generate-register-options")).ok,
-  ).toBeFalse();
-  await expect(
     createParent(auth, people[2], "kid@example.test", login.password),
   ).rejects.toThrow("Children");
-  await expect(
+  expect(
     createParent(auth, people[0], "other@example.test", login.password),
   ).rejects.toThrow("linked");
-  expect(
-    (await call(signIn, { ...login, password: "wrong-password" })).ok,
-  ).toBeFalse();
+  expect((await call(signIn, { ...login, password: "wrong-password" })).ok).toBeFalse();
   expect((await call(signIn, login)).status).toBe(200);
+  expect(await (await call("/usage")).json()).toMatchObject({
+    estimate: true,
+    currency: "USD",
+  });
   expect(await (await call("/me")).json()).toMatchObject({
     id,
     person: 0,
@@ -117,9 +113,7 @@ test("TOTP enrollment and recovery gate password sessions", async () => {
   };
   const secret = base32.decode(new URL(totpURI).searchParams.get("secret")!);
   const verify = "/auth/two-factor/verify-totp";
-  expect(
-    (await call(verify, { code: await createOTP(secret).totp() })).status,
-  ).toBe(200);
+  expect((await call(verify, { code: await createOTP(secret).totp() })).status).toBe(200);
   expect(await (await call("/me")).json()).toMatchObject({
     twoFactorEnabled: true,
   });
@@ -136,6 +130,7 @@ test("TOTP enrollment and recovery gate password sessions", async () => {
     (
       await next("/auth/two-factor/verify-backup-code", {
         code: backupCodes[0],
+        trustDevice: true,
       })
     ).ok,
   ).toBeTrue();
@@ -151,6 +146,23 @@ test("TOTP enrollment and recovery gate password sessions", async () => {
     id,
     twoFactorEnabled: true,
   });
+  const trusted = () =>
+    db.query("SELECT id FROM verification WHERE identifier GLOB 'trust-device-*'").all();
+  expect(trusted()).toHaveLength(1);
+  expect(
+    (await authenticator("/auth/two-factor/disable", { password: login.password })).ok,
+  ).toBeTrue();
+  expect(trusted()).toHaveLength(0);
+  db.close();
+});
+
+test("passkey changes need a recent login", async () => {
+  const { db, client } = await setup();
+  const call = client();
+  await call(signIn, login);
+  db.run("UPDATE session SET createdAt=?", [new Date(Date.now() - 700000).toISOString()]);
+  expect((await call("/auth/passkey/delete-passkey", { id: "none" })).status).toBe(403);
+  expect((await call("/auth/passkey/generate-register-options")).status).toBe(403);
   db.close();
 });
 
@@ -162,12 +174,9 @@ function softwareAuthenticator(rpId: string) {
   const jwk = publicKey.export({ format: "jwk" });
   const credential = randomBytes(32);
   const b64 = (b: Uint8Array) => Buffer.from(b).toString("base64url");
-  const hash = (b: Uint8Array | string) =>
-    createHash("sha256").update(b).digest();
+  const hash = (b: Uint8Array | string) => createHash("sha256").update(b).digest();
   const clientData = (type: string, challenge: string) =>
-    Buffer.from(
-      JSON.stringify({ type, challenge, origin, crossOrigin: false }),
-    );
+    Buffer.from(JSON.stringify({ type, challenge, origin, crossOrigin: false }));
   const response = (data: object) => ({
     response: {
       id: b64(credential),
@@ -235,19 +244,13 @@ test("a signed WebAuthn registration and passwordless assertion log in the right
   expect(challenge.userVerification).toBe("required");
   const data = clientData("webauthn.get", challenge.challenge);
   const assertion = Buffer.concat([rp, Buffer.from([5, 0, 0, 0, 1])]);
-  const signature = sign(
-    "sha256",
-    Buffer.concat([assertion, hash(data)]),
-    privateKey,
-  );
+  const signature = sign("sha256", Buffer.concat([assertion, hash(data)]), privateKey);
   const body = response({
     authenticatorData: b64(assertion),
     clientDataJSON: b64(data),
     signature: b64(signature),
   });
-  expect((await next("/auth/passkey/verify-authentication", body)).status).toBe(
-    200,
-  );
+  expect((await next("/auth/passkey/verify-authentication", body)).status).toBe(200);
   expect(await (await next("/me")).json()).toMatchObject({ id });
   db.close();
 });
@@ -273,12 +276,9 @@ async function addChildEvent(db: Database, call: Client) {
     emoji: "🤿",
     notes: "private",
   };
-  expect((await call("/events", event, { "X-Kinly": "calendar" })).status).toBe(
-    201,
-  );
+  expect((await call("/events", event, { "X-Kinly": "calendar" })).status).toBe(201);
   expect(
-    (await call("/events", { ...event, person: 5 }, { "X-Kinly": "calendar" }))
-      .status,
+    (await call("/events", { ...event, person: 5 }, { "X-Kinly": "calendar" })).status,
   ).toBe(400);
   return event;
 }
@@ -296,13 +296,11 @@ test("a child can be assigned events, a revocable wall link can only read the li
   expect(token).toHaveLength(43);
   expect(await (await call("/walls")).text()).not.toContain(token);
   const bearer = { Authorization: "Bearer " + token };
-  for (const path of ["/me", "/events", "/household", "/pip", "/walls"])
+  for (const path of ["/me", "/events", "/household", "/pip", "/walls", "/usage"])
     expect((await display(path, undefined, bearer)).status).toBe(401);
   const wall = "/wall/week";
   expect((await display(wall, {}, bearer)).status).toBe(405);
-  expect((await display(wall + "?offset=5", undefined, bearer)).status).toBe(
-    400,
-  );
+  expect((await display(wall + "?offset=5", undefined, bearer)).status).toBe(400);
   const schedule = await display(wall, undefined, bearer);
   expect(await schedule.json()).toMatchObject({
     today: day,
@@ -318,9 +316,9 @@ test("a child can be assigned events, a revocable wall link can only read the li
       },
     ],
   });
-  const { events } = (await (
-    await display(wall, undefined, bearer)
-  ).json()) as { events: object[] };
+  const { events } = (await (await display(wall, undefined, bearer)).json()) as {
+    events: object[];
+  };
   expect(Object.keys(events[0]).sort()).toEqual([
     "allDay",
     "day",
@@ -330,9 +328,7 @@ test("a child can be assigned events, a revocable wall link can only read the li
     "time",
     "title",
   ]);
-  expect(
-    (await call("/walls/" + id, undefined, headers, "DELETE")).status,
-  ).toBe(204);
+  expect((await call("/walls/" + id, undefined, headers, "DELETE")).status).toBe(204);
   expect((await display(wall, undefined, bearer)).status).toBe(401);
   db.close();
 });
@@ -358,8 +354,7 @@ test("separate password sessions cannot see the other parent's imported conversa
   expect(await (await second("/pip")).json()).toMatchObject({ threads: [] });
   expect(await (await second(url)).json()).toMatchObject({ messages: [] });
   expect(
-    (await second("/pip", {}, { "X-Kinly-Parent": id, "X-Kinly": "pip" }))
-      .status,
+    (await second("/pip", {}, { "X-Kinly-Parent": id, "X-Kinly": "pip" })).status,
   ).toBe(403);
   expect(
     (

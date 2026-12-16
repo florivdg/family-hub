@@ -27,3 +27,8 @@ coverage/
 
 # Private application state
 .kinly/
+*.kbak
+*.key
+*.pem
+*service-account*.json
+google-calendar.json

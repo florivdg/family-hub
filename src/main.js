@@ -5,22 +5,15 @@ import { PiniaColada } from "@pinia/colada";
 import "@fontsource-variable/dm-sans";
 import "@fontsource-variable/manrope";
 import "@/assets/styles/main.css";
-import {
-  currentParent,
-  AUTH_CHANGE_KEY,
-  identity,
-  checkSession,
-} from "@/stores/session";
+import { currentParent, AUTH_CHANGE_KEY, identity, checkSession } from "@/stores/session";
 
 function reload() {
-  document.getElementById("root").replaceChildren();
+  document.getElementById("root")?.replaceChildren();
   location.reload();
 }
 
 function wallToken({ pathname, hash }) {
-  return pathname === "/kinder"
-    ? new URLSearchParams(hash.slice(1)).get("token")
-    : null;
+  return pathname === "/kinder" ? new URLSearchParams(hash.slice(1)).get("token") : null;
 }
 async function start() {
   if (document.documentElement.dataset.calendar) {
@@ -48,7 +41,7 @@ async function start() {
       return;
     }
     const parentId = currentParent.value.id;
-    const check = () => checkSession(parentId, reload);
+    const check = () => void checkSession(parentId, reload);
     document.addEventListener("visibilitychange", check);
     setInterval(check, 60000);
   }
@@ -63,5 +56,5 @@ start().catch(() => {
   retry.className = "pill primary";
   retry.textContent = "Kinly nicht erreichbar · Erneut laden";
   retry.onclick = reload;
-  document.getElementById("root").replaceChildren(retry);
+  document.getElementById("root")?.replaceChildren(retry);
 });

@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
 import Anthropic from "@anthropic-ai/sdk";
+function fixtureBody(init?: RequestInit) {
+  if (typeof init?.body !== "string") throw new Error("Expected a JSON body");
+  return init.body;
+}
 import PptxGenJS from "pptxgenjs";
 import { Document, Packer, Paragraph } from "docx";
 import { PDFDocument } from "pdf-lib";
@@ -9,7 +13,7 @@ import { formats, filename, type WeekEvent } from "./artifacts.ts";
 // Feed two scripted tool calls through the real Anthropic streaming adapter.
 let prefix: string | undefined;
 export const agentFetch = (async (_url, init) => {
-  const { system, tools, messages, model } = JSON.parse(String(init?.body));
+  const { system, tools, messages, model } = JSON.parse(fixtureBody(init));
   assert.equal(system.at(-1).cache_control.type, "ephemeral");
   assert.equal(messages.at(-1).content.at(-1).cache_control.type, "ephemeral");
   const current = JSON.stringify({ tools, system });
@@ -52,8 +56,7 @@ export const agentFetch = (async (_url, init) => {
   return new Response(
     events
       .map(
-        (event) =>
-          "event: " + event.type + "\ndata: " + JSON.stringify(event) + "\n\n",
+        (event) => "event: " + event.type + "\ndata: " + JSON.stringify(event) + "\n\n",
       )
       .join(""),
     { headers: { "content-type": "text/event-stream" } },
@@ -74,9 +77,7 @@ async function fixtureFile(format: Format, rows: WeekEvent[]) {
   if (format === "pdf") {
     const doc = await PDFDocument.create();
     const page = doc.addPage();
-    lines.forEach((line, i) =>
-      page.drawText(line, { x: 40, y: 760 - i * 60, size: 18 }),
-    );
+    lines.forEach((line, i) => page.drawText(line, { x: 40, y: 760 - i * 60, size: 18 }));
     return doc.save();
   }
   const pptx = new PptxGenJS();
@@ -84,15 +85,11 @@ async function fixtureFile(format: Format, rows: WeekEvent[]) {
   lines.forEach((line, i) =>
     slide.addText(line, { x: 0.6, y: 0.6 + i, w: 9, h: 1, fontSize: 24 }),
   );
-  return new Uint8Array(
-    (await pptx.write({ outputType: "arraybuffer" })) as ArrayBuffer,
-  );
+  return new Uint8Array((await pptx.write({ outputType: "arraybuffer" })) as ArrayBuffer);
 }
 
 async function message(files: Map<string, Uint8Array>, init?: RequestInit) {
-  const { tools, container, messages, cache_control } = JSON.parse(
-    String(init?.body),
-  );
+  const { tools, container, messages, cache_control } = JSON.parse(fixtureBody(init));
   assert.deepEqual(cache_control, { type: "ephemeral", ttl: "5m" });
   const usage = {
     cache_creation_input_tokens: 0,
@@ -105,15 +102,12 @@ async function message(files: Map<string, Uint8Array>, init?: RequestInit) {
   );
   if (!container.id) {
     const prompt = messages[0].content;
-    const rows: WeekEvent[] = JSON.parse(
-      prompt.slice(prompt.lastIndexOf("\n") + 1),
-    );
+    const rows: WeekEvent[] = JSON.parse(prompt.slice(prompt.lastIndexOf("\n") + 1));
     assert.deepEqual(
       rows.map((e) => e.title),
       ["Schwimmen", "Klavier"],
     );
-    for (const format of formats)
-      files.set(format, await fixtureFile(format, rows));
+    for (const format of formats) files.set(format, await fixtureFile(format, rows));
     return Response.json({
       usage,
       stop_reason: "pause_turn",
@@ -141,17 +135,19 @@ async function message(files: Map<string, Uint8Array>, init?: RequestInit) {
   });
 }
 // Drive the real SDK's Messages and Files requests without a key or network.
+function filePath(url: Request | string | URL) {
+  return new URL(url instanceof Request ? url.url : url).pathname;
+}
 export function fixtureClient() {
   const files = new Map<string, Uint8Array>();
   return new Anthropic({
     apiKey: "offline",
     maxRetries: 0,
-    fetch: async (url, init) => {
-      const path = new URL(String(url)).pathname;
+    fetch: async (url, init = {}) => {
+      const path = filePath(url);
+      if (init.method === "DELETE") return Response.json({ deleted: true });
       if (path === "/v1/messages") return message(files, init);
-      const format = formats.find((f) =>
-        path.startsWith("/v1/files/file_" + f),
-      );
+      const format = formats.find((f) => path.startsWith("/v1/files/file_" + f));
       assert.ok(format);
       const file = files.get(format);
       assert.ok(file);

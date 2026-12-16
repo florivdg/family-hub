@@ -22,9 +22,7 @@ const events = sqliteTable("events", {
   title: text().notNull(),
   visible: integer().notNull(),
 });
-calendar.run(
-  "CREATE TABLE events (day TEXT, time TEXT, title TEXT, visible INTEGER)",
-);
+calendar.run("CREATE TABLE events (day TEXT, time TEXT, title TEXT, visible INTEGER)");
 db.insert(events)
   .values([
     { day: "2026-12-17", time: "16:00", title: "Klavier", visible: 1 },
@@ -34,12 +32,7 @@ db.insert(events)
   ])
   .run();
 
-async function verifyDownload(
-  base: URL,
-  dir: string,
-  token: string,
-  format: Format,
-) {
+async function verifyDownload(base: URL, dir: string, token: string, format: Format) {
   const url = new URL("/" + filename(format), base);
   assert.equal((await fetch(url)).status, 401);
   const download = await fetch(url, {
@@ -70,8 +63,7 @@ async function runWorker(
       WEEK_URL: new URL("/week", base).href,
       PIP_SLIDES: process.env.PIP_SLIDES,
       PIP_LIVE: live ? "1" : "0",
-      ANTHROPIC_API_KEY:
-        live && action === "run" ? Bun.env.ANTHROPIC_API_KEY : "offline",
+      ANTHROPIC_API_KEY: live && action === "run" ? Bun.env.ANTHROPIC_API_KEY : "offline",
     },
     stdout: "inherit",
     stderr: "inherit",
@@ -129,10 +121,9 @@ async function evaluate(engine: string) {
     assert.equal(reads, 1, "Unexpected number of calendar reads");
     await runWorker(engine, "reopen", dir, token, server.url);
     assert.equal(reads, 1, "Reopening must not read the calendar again");
-    for (const format of formats)
-      await verifyDownload(server.url, dir, token, format);
+    for (const format of formats) await verifyDownload(server.url, dir, token, format);
   } finally {
-    server.stop(true);
+    await server.stop(true);
   }
 }
 

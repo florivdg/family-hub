@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { and, desc, eq, isNotNull, lt } from "drizzle-orm";
+import { and, desc, eq, isNotNull, lt, or } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { integer, text, blob, sqliteTable } from "drizzle-orm/sqlite-core";
 import * as v from "valibot";
@@ -37,6 +37,16 @@ const downloads = sqliteTable("pip_files", {
   bytes: blob("bytes", { mode: "buffer" }).notNull(),
 });
 const uuid = v.pipe(v.string(), v.uuid());
+const rename = v.object({
+  title: v.pipe(
+    v.string(),
+    v.trim(),
+    v.nonEmpty(),
+    v.maxLength(80),
+    v.transform((title) => title.replace(/\s+/g, " ")),
+  ),
+});
+const threadPath = /^\/api\/pip\/threads\/([0-9a-f-]{36})$/;
 const submit = v.object({
   id: uuid,
   thread: uuid,
@@ -44,8 +54,7 @@ const submit = v.object({
   day: v.pipe(v.string(), v.isoDate()),
 });
 const PAGE = 50;
-const error = (status: number, error: string) =>
-  Response.json({ error }, { status });
+const error = (status: number, error: string) => Response.json({ error }, { status });
 const accepted = () => new Response(null, { status: 202 });
 const notFound = () => error(404, "Nicht gefunden.");
 
@@ -59,9 +68,9 @@ function migrate(database: Database) {
       created INTEGER NOT NULL, updated INTEGER NOT NULL);
   `);
   const columns = (table: string) =>
-    (
-      database.query(`PRAGMA table_info(${table})`).all() as { name: string }[]
-    ).map((c) => c.name);
+    (database.query(`PRAGMA table_info(${table})`).all() as { name: string }[]).map(
+      (c) => c.name,
+    );
   const turnColumns = columns("pip_turns");
   if (!turnColumns.includes("owner"))
     database.exec("ALTER TABLE pip_turns ADD COLUMN owner TEXT");
@@ -103,6 +112,48 @@ export function importLegacyChat(database: Database, owner: string) {
 }
 
 type ChatDb = ReturnType<typeof drizzle> & { $client: Database };
+const ownedThread = (owner: string, id: string) =>
+  and(eq(threads.id, id), eq(threads.owner, owner));
+function renameThread(db: ChatDb, owner: string, id: string, body: unknown) {
+  const parsed = v.safeParse(rename, body);
+  if (!parsed.success)
+    return error(400, "Bitte einen Namen mit 1 bis 80 Zeichen eingeben.");
+  const result = db
+    .update(threads)
+    .set({ title: parsed.output.title, updated: Date.now() })
+    .where(ownedThread(owner, id))
+    .returning({ id: threads.id, title: threads.title, updated: threads.updated })
+    .get();
+  return result ? Response.json(result) : notFound();
+}
+
+function deleteThread(db: ChatDb, owner: string, id: string) {
+  return db.$client.transaction(() => {
+    const filter = ownedThread(owner, id);
+    if (!db.select().from(threads).where(filter).get()) return notFound();
+    const history = and(eq(turns.owner, owner), eq(turns.thread, id));
+    // A reply could still create downloads, or a confirmed action could be
+    // running outside SQLite. Let it finish before discarding its record.
+    const active = db
+      .select({ seq: turns.seq })
+      .from(turns)
+      .where(
+        and(history, or(eq(turns.status, "pending"), eq(turns.decision, "applying"))),
+      )
+      .get();
+    if (active) return error(409, "Pip arbeitet noch. Bitte danach erneut versuchen.");
+    db.$client.run(
+      `DELETE FROM pip_files WHERE owner=? AND '/api/pip/files/' || id IN (
+        SELECT json_extract(file.value,'$.url') FROM pip_turns t,json_each(t.files) file
+        WHERE t.owner=? AND t.thread=?
+      )`,
+      [owner, owner, id],
+    );
+    db.delete(turns).where(history).run();
+    db.delete(threads).where(filter).run();
+    return new Response(null, { status: 204 });
+  })();
+}
 function recordTurn(
   db: ChatDb,
   owner: string,
@@ -114,7 +165,7 @@ function recordTurn(
     if (existing)
       db.update(threads)
         .set({ updated: now })
-        .where(eq(threads.id, input.thread))
+        .where(ownedThread(owner, input.thread))
         .run();
     else
       db.insert(threads)
@@ -164,11 +215,7 @@ const show = (row: typeof turns.$inferSelect) => [
   },
 ];
 
-async function complete(
-  db: ChatDb,
-  job: Job & { owner: string },
-  run: Respond,
-) {
+async function complete(db: ChatDb, job: Job & { owner: string }, run: Respond) {
   const { owner } = job;
   try {
     const answer = await run(job);
@@ -203,11 +250,7 @@ async function complete(
 }
 
 function readThread(db: ChatDb, owner: string, id: string, url: URL) {
-  const found = db
-    .select()
-    .from(threads)
-    .where(and(eq(threads.id, id), eq(threads.owner, owner)))
-    .get();
+  const found = db.select().from(threads).where(ownedThread(owner, id)).get();
   // A thread that does not exist yet is an empty new chat. Another
   // parent's thread looks exactly the same, so nothing leaks.
   if (!found)
@@ -236,11 +279,7 @@ function download(db: ChatDb, owner: string, id: string) {
     .select()
     .from(downloads)
     .where(
-      and(
-        eq(downloads.id, id),
-        isNotNull(downloads.owner),
-        eq(downloads.owner, owner),
-      ),
+      and(eq(downloads.id, id), isNotNull(downloads.owner), eq(downloads.owner, owner)),
     )
     .get();
   if (!found) return error(404, "Datei nicht gefunden.");
@@ -256,7 +295,7 @@ function download(db: ChatDb, owner: string, id: string) {
 }
 function read(db: ChatDb, enabled: boolean, owner: string, url: URL) {
   const { pathname } = url;
-  if (pathname === "/api/pip") {
+  if (pathname === "/api/pip" || pathname === "/api/pip/threads") {
     const list = db
       .select({
         id: threads.id,
@@ -269,7 +308,7 @@ function read(db: ChatDb, enabled: boolean, owner: string, url: URL) {
       .all();
     return Response.json({ enabled, threads: list });
   }
-  const thread = /^\/api\/pip\/threads\/([0-9a-f-]{36})$/.exec(pathname);
+  const thread = threadPath.exec(pathname);
   if (thread) return readThread(db, owner, thread[1], url);
   const file = /^\/api\/pip\/files\/([a-f0-9-]+)$/.exec(pathname);
   if (file) return download(db, owner, file[1]);
@@ -289,23 +328,14 @@ function duplicateSubmission(
       ? accepted()
       : error(409, "Anfrage bereits vergeben.");
 }
-function send(
-  db: ChatDb,
-  respond: Respond | undefined,
-  owner: string,
-  body: unknown,
-) {
+function send(db: ChatDb, respond: Respond | undefined, owner: string, body: unknown) {
   if (!respond) return error(503, "Für Pip fehlt der API-Schlüssel.");
   const parsed = v.safeParse(submit, body);
   if (!parsed.success) return error(400, "Bitte Nachricht und Datum prüfen.");
   const input = parsed.output;
   const duplicate = duplicateSubmission(db, owner, input);
   if (duplicate) return duplicate;
-  const existing = db
-    .select()
-    .from(threads)
-    .where(eq(threads.id, input.thread))
-    .get();
+  const existing = db.select().from(threads).where(eq(threads.id, input.thread)).get();
   if (existing && existing.owner !== owner) return notFound();
   if (
     db
@@ -355,13 +385,7 @@ async function decide(
   const row = db
     .update(turns)
     .set({ decision: confirm ? "applying" : "cancelled" })
-    .where(
-      and(
-        eq(turns.id, id),
-        eq(turns.owner, owner),
-        eq(turns.decision, "pending"),
-      ),
-    )
+    .where(and(eq(turns.id, id), eq(turns.owner, owner), eq(turns.decision, "pending")))
     .returning()
     .get();
   if (!row?.change) return error(409, "Dieser Vorschlag ist nicht mehr offen.");
@@ -369,7 +393,7 @@ async function decide(
     const ok = await apply(services, row.change).catch(() => false);
     db.update(turns)
       .set({ decision: ok ? "confirmed" : "failed" })
-      .where(eq(turns.id, row.id))
+      .where(and(eq(turns.id, row.id), eq(turns.owner, owner)))
       .run();
     if (!ok)
       return error(
@@ -379,11 +403,18 @@ async function decide(
   }
   return Response.json({ ok: true });
 }
-export function pipApi(
-  database: Database,
-  services: Services,
-  respond?: Respond,
+async function manageThread(
+  db: ChatDb,
+  owner: string,
+  pathname: string,
+  request: Request,
 ) {
+  const thread = threadPath.exec(pathname);
+  if (!thread) return notFound();
+  if (request.method === "DELETE") return deleteThread(db, owner, thread[1]);
+  return renameThread(db, owner, thread[1], await request.json().catch(() => null));
+}
+export function pipApi(database: Database, services: Services, respond?: Respond) {
   migrate(database);
   const db = drizzle({ client: database });
   // A crash may have happened after an external side effect. Never replay it.
@@ -400,14 +431,18 @@ export function pipApi(
     .run();
 
   return async (request: Request, owner: string): Promise<Response> => {
-    if (typeof owner !== "string" || !owner)
-      return error(401, "Bitte anmelden.");
+    if (!owner || typeof owner !== "string") return error(401, "Bitte anmelden.");
     const url = new URL(request.url);
     const { pathname } = url;
-    if (request.method === "GET") return read(db, !!respond, owner, url);
-    if (request.method !== "POST") return error(405, "Nicht unterstützt.");
-    if (request.headers.get("x-kinly") !== "pip")
-      return error(403, "Ungültige Anfrage.");
+    if (request.method === "GET") {
+      const response = read(db, !!respond, owner, url);
+      response.headers.set("Cache-Control", "private, no-store");
+      return response;
+    }
+    if (!["POST", "PATCH", "DELETE"].includes(request.method))
+      return error(405, "Nicht unterstützt.");
+    if (request.headers.get("x-kinly") !== "pip") return error(403, "Ungültige Anfrage.");
+    if (request.method !== "POST") return manageThread(db, owner, pathname, request);
     const body = await request.json().catch(() => null);
     if (pathname === "/api/pip") return send(db, respond, owner, body);
     const decision = /^\/api\/pip\/([a-f0-9-]+)\/decision$/.exec(pathname);

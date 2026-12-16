@@ -3,6 +3,7 @@ import { ref, onMounted } from "vue";
 import { KeyRound, Trash2, Plus } from "@lucide/vue";
 import { authClient, authMessage } from "@/auth";
 /* Passkeys */
+/** @type {import("vue").Ref<Array<{id:string,name?:string|null,createdAt:Date|string}>>} */
 const passkeys = ref([]);
 const passkeysLoading = ref(true);
 const passkeyName = ref("");
@@ -14,8 +15,7 @@ async function loadPasskeys() {
   passkeysLoading.value = true;
   try {
     const { data, error } = await authClient.passkey.listUserPasskeys();
-    if (error)
-      passkeyError.value = authMessage(error, "Passkeys nicht geladen.");
+    if (error) passkeyError.value = authMessage(error, "Passkeys nicht geladen.");
     else passkeys.value = data ?? [];
   } catch {
     passkeyError.value = "Passkeys nicht geladen.";
@@ -75,9 +75,7 @@ onMounted(loadPasskeys);
     </p>
     <ul class="auth-list" aria-live="polite">
       <li v-if="passkeysLoading" class="auth-muted">Lade …</li>
-      <li v-else-if="!passkeys.length" class="auth-muted">
-        Noch kein Passkey angelegt.
-      </li>
+      <li v-else-if="!passkeys.length" class="auth-muted">Noch kein Passkey angelegt.</li>
       <li v-for="key in passkeys" :key="key.id">
         <KeyRound />
         <div>

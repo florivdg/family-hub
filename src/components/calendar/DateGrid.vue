@@ -1,9 +1,14 @@
-<script setup>
+<script setup lang="ts">
 import { computed } from "vue";
 import { today } from "@/stores/clock";
 import { dateLabel, personColor } from "@/utils/calendarDisplay";
-const props = defineProps({ days: Array, day: String, events: Function });
-defineEmits(["pick"]);
+import type { CalendarEvent } from "@/composables/useCalendar";
+const props = defineProps<{
+  days: string[];
+  day: string;
+  events: (date: string) => CalendarEvent[];
+}>();
+defineEmits<{ pick: [date: string] }>();
 const cells = computed(() =>
   props.days.map((date) => {
     const list = props.events(date);
@@ -17,11 +22,9 @@ const cells = computed(() =>
 </script>
 <template>
   <div class="date-grid">
-    <span
-      v-for="name in ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']"
-      :key="name"
-      >{{ name }}</span
-    >
+    <span v-for="name in ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']" :key="name">{{
+      name
+    }}</span>
     <button
       v-for="{ date, count, colors } in cells"
       :key="date"
@@ -37,10 +40,7 @@ const cells = computed(() =>
     >
       {{ Number(date.slice(-2)) }}
       <span aria-hidden="true"
-        ><i
-          v-for="(color, n) in colors"
-          :key="n"
-          :style="{ background: color }"
+        ><i v-for="(color, n) in colors" :key="n" :style="{ background: color }"
       /></span>
     </button>
   </div>

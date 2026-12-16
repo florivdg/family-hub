@@ -27,7 +27,9 @@ const placeholder = computed(() =>
         : "Frag Pip etwas …",
 );
 function voice() {
-  const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const Speech =
+    Reflect.get(window, "SpeechRecognition") ||
+    Reflect.get(window, "webkitSpeechRecognition");
   if (!Speech) {
     notify("Spracheingabe ist hier nicht verfügbar.");
     return;
@@ -47,11 +49,7 @@ function submit() {
 }
 </script>
 <template>
-  <form
-    class="composer"
-    :aria-busy="pip.sending.value"
-    @submit.prevent="submit"
-  >
+  <form class="composer" :aria-busy="pip.sending.value" @submit.prevent="submit">
     <BasePopover trigger="circle" label="Schnell hinzufügen">
       <template #icon><Plus /></template>
       <RouterLink :to="{ path: '/kalender/termin/neu', query: { datum: day } }"
@@ -79,9 +77,7 @@ function submit() {
     <button
       class="circle primary"
       :disabled="locked"
-      :aria-label="
-        locked && pip.enabled.value ? 'Pip antwortet' : 'Nachricht senden'
-      "
+      :aria-label="locked && pip.enabled.value ? 'Pip antwortet' : 'Nachricht senden'"
     >
       <LoaderCircle v-if="pip.sending.value" class="spin" /><ArrowUp v-else />
     </button>

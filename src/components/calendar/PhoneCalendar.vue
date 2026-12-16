@@ -1,11 +1,8 @@
-<script setup>
-import { computed } from "vue";
+<script setup lang="ts">
+import { computed, useTemplateRef } from "vue";
 import { ChevronLeft, ChevronRight, Plus, ChevronDown } from "@lucide/vue";
 import { useCalendar } from "@/composables/useCalendar";
-import {
-  calendarPending,
-  calendarError,
-} from "@/composables/useGoogleCalendar";
+import { calendarPending, calendarError } from "@/composables/useGoogleCalendar";
 import { today, relativeDay } from "@/stores/clock";
 import { shift } from "@/utils/dates";
 import { dateLabel } from "@/utils/calendarDisplay";
@@ -18,6 +15,7 @@ const {
   day,
   person,
   selectDay,
+  selectFromInput,
   days,
   events,
   link,
@@ -25,6 +23,7 @@ const {
   update,
   create,
 } = useCalendar();
+const dateInput = useTemplateRef<HTMLInputElement>("dateInput");
 const monthLabel = computed(() =>
   new Date(day.value + "T12:00").toLocaleDateString("de-DE", {
     month: "long",
@@ -38,11 +37,11 @@ const agenda = computed(() =>
     entries: events(date),
   })),
 );
-function step(n) {
+function step(n: number) {
   if (mode.value === "Tag") selectDay(shift(day.value, n * 7));
   else move(n);
 }
-function pick(date) {
+function pick(date: string) {
   if (mode.value === "Woche") update({ ansicht: "Tag", datum: date });
   else selectDay(date);
 }
@@ -50,7 +49,7 @@ const shortDate = new Intl.DateTimeFormat("de-DE", {
   day: "numeric",
   month: "short",
 });
-function label(date) {
+function label(date: string) {
   return (
     relativeDay(date) ??
     new Date(date + "T12:00").toLocaleDateString("de-DE", {
@@ -66,11 +65,12 @@ function label(date) {
       <label
         >{{ monthLabel }} <ChevronDown />
         <input
+          ref="dateInput"
           type="date"
           aria-label="Datum auswählen"
           :value="day"
-          @click="$event.target.showPicker?.()"
-          @change="selectDay($event.target.value)"
+          @click="dateInput?.showPicker?.()"
+          @change="selectFromInput"
         />
       </label>
       <button class="today" @click="selectDay(today)">Heute</button>

@@ -3,10 +3,11 @@ export const dark = ref(document.documentElement.dataset.theme === "dark");
 watch(dark, (value) => {
   document.documentElement.dataset.theme = value ? "dark" : "light";
   const theme = document.querySelector('meta[name="theme-color"]');
-  if (theme) theme.content = value ? "#14121b" : "#ffffff";
+  theme?.setAttribute("content", value ? "#14121b" : "#ffffff");
   localStorage.setItem("kinly-theme", document.documentElement.dataset.theme);
 });
 
+/** @type {import("vue").Ref<{message:string,undo?:()=>void}|null>} */
 export const notice = ref(null);
 let timer;
 export function notify(message, undo) {

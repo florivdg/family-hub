@@ -5,17 +5,13 @@ import * as v from "valibot";
 import { readWeek, type Services } from "./pip/actions.ts";
 import { profiles } from "./household.ts";
 
-const digest = (token: string) =>
-  createHash("sha256").update(token).digest("hex");
+const digest = (token: string) => createHash("sha256").update(token).digest("hex");
 const deny = (status = 403) => new Response(null, { status });
 function authorized(db: Database, request: Request) {
   const token = /^Bearer ([\w-]{43})$/.exec(
     request.headers.get("Authorization") ?? "",
   )?.[1];
-  return (
-    token &&
-    db.query("SELECT 1 FROM wall_links WHERE digest=?").get(digest(token))
-  );
+  return token && db.query("SELECT 1 FROM wall_links WHERE digest=?").get(digest(token));
 }
 async function wallWeek(db: Database, services: Services, request: Request) {
   if (request.method !== "GET") return deny(405);
@@ -34,18 +30,16 @@ async function wallWeek(db: Database, services: Services, request: Request) {
     return Response.json({
       today: today.toString(),
       monday,
-      events: events.map(
-        ({ title, day, time, allDay, duration, emoji, person }) => ({
-          title,
-          day,
-          time,
-          allDay,
-          emoji,
-          person: people[person] ? person : -1,
-          duration: allDay ? duration : undefined,
-          initial: people[person]?.name.slice(0, 1),
-        }),
-      ),
+      events: events.map(({ title, day, time, allDay, duration, emoji, person }) => ({
+        title,
+        day,
+        time,
+        allDay,
+        emoji,
+        person: people[person] ? person : -1,
+        duration: allDay ? duration : undefined,
+        initial: people[person]?.name.slice(0, 1),
+      })),
     });
   } catch {
     return deny(502);
@@ -60,11 +54,7 @@ export function wallApi(db: Database, services: Services) {
       const path = new URL(request.url).pathname;
       if (request.method === "GET" && path === "/api/walls")
         return Response.json(
-          db
-            .query(
-              "SELECT id,label,created FROM wall_links ORDER BY created DESC",
-            )
-            .all(),
+          db.query("SELECT id,label,created FROM wall_links ORDER BY created DESC").all(),
         );
       if (request.headers.get("X-Kinly") !== "wall") return deny();
       if (request.method === "POST" && path === "/api/walls") {

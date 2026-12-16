@@ -57,12 +57,7 @@ onUnmounted(() => {
     >
       <Minimize v-if="expanded" /><Maximize v-else />
     </button>
-    <RouterLink
-      v-if="!wall"
-      class="tool"
-      to="/kalender"
-      aria-label="Zurück zum Kalender"
-    >
+    <RouterLink v-if="!wall" class="tool" to="/kalender" aria-label="Zurück zum Kalender">
       <X />
     </RouterLink>
   </div>

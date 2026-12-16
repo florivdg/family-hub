@@ -1,7 +1,10 @@
 <script setup>
 import { notify } from "@/stores/ui";
-const props = defineProps({ url: String, qr: String });
+const props = defineProps({ url: { type: String, required: true }, qr: String });
 defineEmits(["close"]);
+function select(event) {
+  event.currentTarget.select();
+}
 async function copy() {
   try {
     await navigator.clipboard.writeText(props.url);
@@ -14,26 +17,14 @@ async function copy() {
 <template>
   <div class="auth-step">
     <p class="auth-muted">
-      {{ qr ? "Jetzt scannen oder kopieren." : "Jetzt kopieren." }} Der Link
-      wird nur einmal angezeigt.
+      {{ qr ? "Jetzt scannen oder kopieren." : "Jetzt kopieren." }} Der Link wird nur
+      einmal angezeigt.
     </p>
-    <img
-      v-if="qr"
-      class="auth-qr"
-      :src="qr"
-      alt="QR-Code für die Kinderansicht"
-    />
+    <img v-if="qr" class="auth-qr" :src="qr" alt="QR-Code für die Kinderansicht" />
     <div class="auth-inline">
-      <input
-        readonly
-        :value="url"
-        aria-label="Privater Display-Link"
-        @focus="$event.target.select()"
-      />
+      <input readonly :value="url" aria-label="Privater Display-Link" @focus="select" />
       <button class="auth-secondary compact" @click="copy">Kopieren</button>
     </div>
-    <button class="auth-secondary compact" @click="$emit('close')">
-      Fertig
-    </button>
+    <button class="auth-secondary compact" @click="$emit('close')">Fertig</button>
   </div>
 </template>

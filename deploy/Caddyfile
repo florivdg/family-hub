@@ -1,0 +1,21 @@
+# Caddy trusts no upstream proxy, so it replaces any X-Forwarded-For a client
+# sends with the real peer address before passing the request to Kinly.
+{
+	email {$ACME_EMAIL}
+}
+
+{$KINLY_DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+	request_body {
+		max_size 1MB
+	}
+	reverse_proxy app:3000 {
+		health_uri /healthz
+		health_interval 30s
+	}
+	# Keep request paths, query strings and identifiers out of access logs.
+}

@@ -14,8 +14,7 @@ test("the installed app starts at home with matching PNG sizes and public shortc
     expect(file.getUint32(0)).toBe(0x89504e47);
     expect(file.getUint32(16) + "x" + file.getUint32(20)).toBe(sizes);
   }
-  for (const shortcut of manifest.shortcuts)
-    expect(shortcut.url).not.toMatch(/[?#]/);
+  for (const shortcut of manifest.shortcuts) expect(shortcut.url).not.toMatch(/[?#]/);
 });
 
 async function worker() {
@@ -43,8 +42,7 @@ test("only app navigations fall back to a public page, never data or mutations",
   };
   const saved = [];
   const cache = {
-    match: async (path) =>
-      saved.includes(path) ? new Response("offline") : undefined,
+    match: async (path) => (saved.includes(path) ? new Response("offline") : undefined),
     add: async (request) => saved.push(new URL(request.url).pathname),
   };
   globalThis.self = { location: { origin } };
@@ -53,6 +51,7 @@ test("only app navigations fall back to a public page, never data or mutations",
     throw new Error("offline");
   };
   function navigate(path, overrides = {}) {
+    /** @type {Promise<Response> | undefined} */
     let result;
     handlers.fetch({
       request: {
@@ -66,12 +65,13 @@ test("only app navigations fall back to a public page, never data or mutations",
     return result;
   }
   try {
+    /** @type {Promise<void>} */
     let install;
     handlers.install({ waitUntil: (promise) => (install = promise) });
-    await install;
+    await Promise.resolve(install);
     expect(saved).toEqual(["/offline.html"]);
     for (const path of ["/", "/kalender/termin/neu", "/pip", "/kinder"])
-      expect(await (await navigate(path)).text()).toBe("offline");
+      expect(await (await Promise.resolve(navigate(path))).text()).toBe("offline");
     for (const path of [
       "/api/me",
       "/api/pip/files/test",
@@ -82,7 +82,7 @@ test("only app navigations fall back to a public page, never data or mutations",
     expect(navigate("/", { method: "POST" })).toBeUndefined();
     expect(navigate("/pip", { mode: "cors" })).toBeUndefined();
     globalThis.fetch = async () => new Response("fresh");
-    expect(await (await navigate("/")).text()).toBe("fresh");
+    expect(await (await Promise.resolve(navigate("/"))).text()).toBe("fresh");
     expect(saved).toEqual(["/offline.html"]);
   } finally {
     Object.assign(globalThis, original);

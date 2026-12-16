@@ -42,7 +42,9 @@ const router = createRouter({
 });
 router.afterEach((to, from, failure) => {
   if (failure) return;
-  document.querySelectorAll(":popover-open").forEach((el) => el.hidePopover());
-  document.title = `Kinly · ${to.name}`;
+  document.querySelectorAll(":popover-open").forEach((el) => {
+    if (el instanceof HTMLElement) el.hidePopover();
+  });
+  document.title = `Kinly · ${String(to.name)}`;
 });
 export default router;

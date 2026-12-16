@@ -10,7 +10,8 @@ import {
 } from "vue";
 
 const PipScene = defineAsyncComponent(() => import("./pip/PipScene.vue"));
-const props = defineProps({ followCursor: Boolean });
+const props = defineProps({ followCursor: Boolean, decorative: Boolean });
+defineEmits(["click"]);
 const button = ref();
 const visible = ref(false);
 const foreground = ref(!document.hidden);
@@ -38,7 +39,7 @@ watch(active, (enabled, _, cleanup) => {
   let cancel;
   function load() {
     const show = () => (loaded.value = true);
-    if (window.requestIdleCallback) {
+    if (typeof window.requestIdleCallback === "function") {
       const id = requestIdleCallback(show, { timeout: 1200 });
       cancel = () => cancelIdleCallback(id);
     } else {
@@ -98,7 +99,15 @@ function look(e) {
 }
 </script>
 <template>
-  <button ref="button" class="pip" aria-label="Mit Pip chatten">
+  <component
+    :is="decorative ? 'div' : 'button'"
+    ref="button"
+    class="pip"
+    :type="decorative ? undefined : 'button'"
+    :aria-hidden="decorative || undefined"
+    :aria-label="decorative ? undefined : 'Mit Pip chatten'"
+    @click="!decorative && $emit('click', $event)"
+  >
     <span class="pip-model" aria-hidden="true">
       <PipScene
         v-if="loaded && !failed && !still"
@@ -117,7 +126,7 @@ function look(e) {
       />
     </span>
     <i /><i /><i />
-  </button>
+  </component>
 </template>
 <style scoped>
 .pip-model :deep(canvas) {

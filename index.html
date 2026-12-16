@@ -2,7 +2,10 @@
 <html lang="de">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+    />
     <meta name="theme-color" content="#ffffff" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -10,13 +13,7 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/kinly-180.png" />
     <title>Kinly · Familienplaner</title>
-    <script>
-      document.documentElement.dataset.theme =
-        localStorage.getItem("kinly-theme") ??
-        (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-      if (document.documentElement.dataset.theme === "dark")
-        document.querySelector('meta[name="theme-color"]').content = "#14121b";
-    </script>
+    <script src="/theme.js"></script>
     <link
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23b89bff'/%3E%3Cpath d='M10 12v2m12-2v2m-10 5q4 5 8 0' fill='none' stroke='%232a1944' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E"

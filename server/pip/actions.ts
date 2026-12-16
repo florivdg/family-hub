@@ -44,25 +44,11 @@ export const eventSchema = v.object({
   title: v.optional(title),
   day: v.optional(date),
   time: v.optional(v.pipe(v.string(), v.regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/))),
-  duration: v.optional(
-    v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(1440)),
-  ),
+  duration: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(1440))),
   allDay: v.optional(v.boolean()),
   person,
   emoji: v.optional(
-    v.picklist([
-      "🎒",
-      "⚽",
-      "🍝",
-      "🎹",
-      "🚗",
-      "🎂",
-      "📅",
-      "🎨",
-      "🤿",
-      "📚",
-      "🚲",
-    ]),
+    v.picklist(["🎒", "⚽", "🍝", "🎹", "🚗", "🎂", "📅", "🎨", "🤿", "📚", "🚲"]),
   ),
 });
 export const taskSchema = v.object({
@@ -74,9 +60,7 @@ export const taskSchema = v.object({
   person,
 });
 export const home = async (services: Services): Promise<Home> => {
-  const result = await services.household(
-    new Request("http://kinly/api/household"),
-  );
+  const result = await services.household(new Request("http://kinly/api/household"));
   if (!result.ok) throw new Error("Familie nicht erreichbar");
   return (await result.json()) as Home;
 };
@@ -108,8 +92,7 @@ function member(family: string[], i: number) {
   if (!family[i]) throw new Error("Unbekanntes Familienmitglied");
   return family[i];
 }
-const label = (s: string) =>
-  s.replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g, " ");
+const label = (s: string) => s.replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, " ");
 const describe = (e: Omit<Event, "id" | "etag">, family: string[]) =>
   "„" +
   label(e.title) +
@@ -189,10 +172,7 @@ export function planEvent(
   };
 }
 
-export function planTask(
-  input: v.InferOutput<typeof taskSchema>,
-  current: Home,
-): Change {
+export function planTask(input: v.InferOutput<typeof taskSchema>, current: Home): Change {
   const { action, id, ...fields } = input;
   const previous =
     action === "create" ? undefined : current.tasks.find((t) => t.id === id);
@@ -212,9 +192,7 @@ export function planTask(
   const item = { person: -1, done: false, ...previous, ...fields };
   if (!item.title) throw new Error("Titel erfragen");
   const summary =
-    (previous
-      ? "Aufgabe ändern · " + original + " → "
-      : "Aufgabe erstellen · ") +
+    (previous ? "Aufgabe ändern · " + original + " → " : "Aufgabe erstellen · ") +
     "„" +
     label(item.title) +
     "“ · " +
@@ -235,9 +213,7 @@ export async function apply(services: Services, change: Change) {
   const calendar = change.resource === "events";
   const path = calendar ? "/api/events" : "/api/household/tasks";
   const url =
-    "http://kinly" +
-    path +
-    (change.id ? "/" + encodeURIComponent(change.id) : "");
+    "http://kinly" + path + (change.id ? "/" + encodeURIComponent(change.id) : "");
   const response = await (calendar ? services.calendar : services.household)(
     new Request(url, {
       method: change.method,

@@ -78,3 +78,29 @@ button:disabled {
     transform: scale(1.18);
   }
 }
+.task-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+.task-filters button {
+  border-radius: 20px;
+  min-height: 40px;
+  padding: 6px clamp(8px, 2.1vw, 15px);
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--muted);
+}
+.task-filters button[aria-pressed="true"] {
+  background: var(--tint);
+  color: var(--accent);
+}
+.task:not(.done) .due.overdue {
+  color: light-dark(#ad4136, #ffb1a3);
+  font-weight: 750;
+}
+.task:not(.done) .due.now {
+  color: var(--accent);
+  font-weight: 750;
+}

@@ -17,7 +17,10 @@ const route = useRoute();
 const { day } = useDay();
 const pip = usePip();
 useChatViewport();
-const prompts = computed(() => suggestions(route.name));
+const empty = computed(() => !pip.messages.value.length && !pip.loading.value);
+const prompts = computed(() =>
+  empty.value && pip.enabled.value ? suggestions(route.name) : [],
+);
 const thread = ref();
 // Keep the reading position on refresh and when prepending older messages.
 watch(
@@ -27,11 +30,22 @@ watch(
     () => pip.messages.value.at(-1)?.id ?? pip.messages.value.length,
     pip.thinking,
   ],
-  () => {
-    if (thread.value) thread.value.scrollTop = thread.value.scrollHeight;
+  ([el, id, , busy], [, previousId, , wasBusy]) => {
+    if (id === previousId && wasBusy && !busy) revealReply(el);
+    else bottom();
   },
   { flush: "post" },
 );
+function bottom() {
+  if (thread.value) thread.value.scrollTop = thread.value.scrollHeight;
+}
+function revealReply(el) {
+  // A long reply should start at its first line. Leave anyone reading older messages in place.
+  const reply = el?.lastElementChild;
+  if (!reply?.classList.contains("message")) return;
+  const distance = reply.getBoundingClientRect().top - el.getBoundingClientRect().top;
+  if (distance <= el.clientHeight + 8) el.scrollTop += Math.max(0, distance - 8);
+}
 async function loadOlder() {
   const el = thread.value;
   const id = pip.thread.value;
@@ -40,9 +54,7 @@ async function loadOlder() {
   await nextTick();
   if (pip.thread.value === id) el.scrollTop = el.scrollHeight - distance;
 }
-const greeting = computed(() =>
-  pip.live ? currentParent.value?.name : family[0],
-);
+const greeting = computed(() => (pip.live ? currentParent.value?.name : family[0]));
 function fresh() {
   if (pip.newChat()) thread.value?.scrollTo?.(0, 0);
 }
@@ -52,12 +64,7 @@ function ask(q) {
 </script>
 <template>
   <section class="conversation" aria-labelledby="pip-title">
-    <ChatHeader
-      :pip="pip"
-      :compact="compact"
-      @fresh="fresh"
-      @bottom="thread.scrollTop = thread.scrollHeight"
-    />
+    <ChatHeader :pip="pip" :compact="compact" @fresh="fresh" @bottom="bottom" />
     <div
       class="thread"
       ref="thread"
@@ -74,7 +81,9 @@ function ask(q) {
       >
         {{ pip.loadingOlder.value ? "Lädt …" : "Ältere Nachrichten laden" }}
       </button>
-      <p>Hallo{{ greeting ? " " + greeting : "" }}! Wie kann ich dir helfen?</p>
+      <p v-if="empty">
+        Hallo{{ greeting ? " " + greeting : "" }}! Wie kann ich dir helfen?
+      </p>
       <ChatStatus :pip="pip" />
       <ChatMessage
         v-for="(m, n) in pip.messages.value"
@@ -89,14 +98,12 @@ function ask(q) {
         <i aria-hidden="true" /><i aria-hidden="true" /><i aria-hidden="true" />
       </p>
     </div>
-    <div v-if="pip.enabled.value" class="suggestions" aria-label="Vorschläge">
+    <div v-if="prompts.length" class="suggestions" aria-label="Vorschläge">
       <button
         v-for="q in prompts"
         :key="q"
         type="button"
-        :disabled="
-          pip.thinking.value || pip.sending.value || !pip.enabled.value
-        "
+        :disabled="pip.thinking.value || pip.sending.value"
         @click="ask(q)"
       >
         {{ q }}

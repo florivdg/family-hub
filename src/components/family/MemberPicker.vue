@@ -6,10 +6,7 @@ defineProps({ full: Boolean });
 const person = defineModel({ type: Number, required: true });
 </script>
 <template>
-  <BasePopover
-    :label="'Zuständig: ' + (family[person] ?? 'Alle')"
-    trigger="assign"
-  >
+  <BasePopover :label="'Zuständig: ' + (family[person] ?? 'Alle')" trigger="assign">
     <template #icon
       ><MemberAvatar :person="person" /><span v-if="full">{{
         family[person] ?? "Alle"

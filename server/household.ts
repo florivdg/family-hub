@@ -8,7 +8,7 @@ import * as v from "valibot";
 // Every row carries a version; writes must name it in If-Match, so a stale
 // device gets 412 instead of silently overwriting someone else's change.
 
-export const tasks = sqliteTable("household_tasks", {
+const tasks = sqliteTable("household_tasks", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   title: text("title").notNull(),
   person: integer("person").notNull().default(-1),
@@ -18,7 +18,7 @@ export const tasks = sqliteTable("household_tasks", {
   version: integer("version").notNull().default(1),
 });
 
-export const households = sqliteTable("household_family", {
+const households = sqliteTable("household_family", {
   id: integer("id").primaryKey(),
   members: text("members", { mode: "json" }).$type<string[]>().notNull(),
   version: integer("version").notNull(),
@@ -34,9 +34,7 @@ export type Profile = {
 };
 export function profiles(database: Database): Profile[] {
   const row = database
-    .query<{ members: string }, []>(
-      "SELECT members FROM household_family WHERE id=1",
-    )
+    .query<{ members: string }, []>("SELECT members FROM household_family WHERE id=1")
     .get();
   const names: string[] = row ? JSON.parse(row.members) : defaultFamily;
   const roles = database
@@ -55,9 +53,7 @@ const name = v.pipe(v.string(), v.trim(), v.nonEmpty(), v.maxLength(24));
 const familyInput = v.object({
   members: v.pipe(v.array(name), v.minLength(1), v.maxLength(12)),
 });
-const due = v.nullable(
-  v.union([v.literal(""), v.pipe(v.string(), v.isoDate())]),
-);
+const due = v.nullable(v.union([v.literal(""), v.pipe(v.string(), v.isoDate())]));
 const taskFields = {
   title: v.pipe(v.string(), v.trim(), v.nonEmpty(), v.maxLength(200)),
   person: v.pipe(v.number(), v.integer(), v.minValue(-1)),
@@ -133,12 +129,7 @@ function openHousehold(database: Database) {
         family: current.members,
         familyVersion: current.version,
         roles: profiles(database).map((p) => p.role),
-        tasks: db
-          .select()
-          .from(tasks)
-          .orderBy(asc(tasks.id))
-          .all()
-          .map(present),
+        tasks: db.select().from(tasks).orderBy(asc(tasks.id)).all().map(present),
       };
     },
     assignable: (person: number | undefined) =>
@@ -147,11 +138,7 @@ function openHousehold(database: Database) {
 }
 type Household = ReturnType<typeof openHousehold>;
 
-function updateFamily(
-  { db, seed, family }: Household,
-  body: unknown,
-  version: number,
-) {
+function updateFamily({ db, seed, family }: Household, body: unknown, version: number) {
   if (!Number.isInteger(version)) return status(428);
   const parsed = v.safeParse(familyInput, body);
   if (!parsed.success) return status(400, "Bitte Namen prüfen.");
@@ -239,9 +226,7 @@ export function householdApi(database: Database) {
   const { family, snapshot } = store;
   function write(rest: string, method: string, body: unknown, version: number) {
     if (rest === "/family")
-      return method === "PUT"
-        ? updateFamily(store, body, version)
-        : status(405);
+      return method === "PUT" ? updateFamily(store, body, version) : status(405);
     if (rest === "/tasks")
       return method === "POST" ? createTask(store, body) : status(405);
     const id = /^\/tasks\/(\d+)$/.exec(rest)?.[1];

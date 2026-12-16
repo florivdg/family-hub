@@ -1,4 +1,5 @@
 <script setup>
+import PipUsage from "@/components/PipUsage.vue";
 import InstallApp from "@/components/InstallApp.vue";
 import { ChevronRight } from "@lucide/vue";
 import { dark } from "@/stores/ui";
@@ -16,14 +17,13 @@ import WallLinks from "@/components/WallLinks.vue";
       <RouterLink class="row" to="/familie"
         >Familie verwalten <ChevronRight
       /></RouterLink>
-      <RouterLink class="row" to="/pip"
-        >Chat mit Pip <ChevronRight
-      /></RouterLink>
+      <RouterLink class="row" to="/pip">Chat mit Pip <ChevronRight /></RouterLink>
       <InstallApp v-if="currentParent" />
     </div>
   </article>
   <template v-if="currentParent">
     <WallLinks />
     <AccountSecurity />
+    <PipUsage />
   </template>
 </template>

@@ -1,5 +1,5 @@
 import { ref } from "vue";
-/** Set in main before mounting: {id, name, email, person, twoFactorEnabled} or null. */
+/** @type {import("vue").Ref<{id:string,name:string,email:string,person:number,twoFactorEnabled:boolean}|null>} */
 export const currentParent = ref(null);
 
 export const AUTH_CHANGE_KEY = "kinly-auth-change";

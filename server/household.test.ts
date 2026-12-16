@@ -48,12 +48,7 @@ test("creates, edits, completes and deletes a shared task", async () => {
   });
 
   const edited = await api(
-    call(
-      "/tasks/1",
-      "PATCH",
-      { done: true, due: "2026-12-20", notes: "Gelb" },
-      1,
-    ),
+    call("/tasks/1", "PATCH", { done: true, due: "2026-12-20", notes: "Gelb" }, 1),
   );
   expect(await edited.json()).toMatchObject({
     done: true,
@@ -77,23 +72,15 @@ test("creates, edits, completes and deletes a shared task", async () => {
     },
   ]);
 
-  expect((await api(call("/tasks/1", "PATCH", { due: "" }, 2))).status).toBe(
-    200,
-  );
-  expect((await api(call("/tasks/1", "DELETE", undefined, 3))).status).toBe(
-    204,
-  );
-  expect((await api(call("/tasks/1", "DELETE", undefined, 3))).status).toBe(
-    404,
-  );
+  expect((await api(call("/tasks/1", "PATCH", { due: "" }, 2))).status).toBe(200);
+  expect((await api(call("/tasks/1", "DELETE", undefined, 3))).status).toBe(204);
+  expect((await api(call("/tasks/1", "DELETE", undefined, 3))).status).toBe(404);
 });
 
 test("rejects stale versions instead of losing updates", async () => {
   const api = householdApi(new Database(":memory:"));
   await api(call("/tasks", "POST", { title: "Blumen gießen" }));
-  expect((await api(call("/tasks/1", "PATCH", { done: true }, 1))).status).toBe(
-    200,
-  );
+  expect((await api(call("/tasks/1", "PATCH", { done: true }, 1))).status).toBe(200);
   const stale = await api(call("/tasks/1", "PATCH", { title: "Andere" }, 1));
   expect(stale.status).toBe(412);
   expect(await stale.json()).toMatchObject({
@@ -101,28 +88,20 @@ test("rejects stale versions instead of losing updates", async () => {
     done: true,
     version: 2,
   });
-  expect((await api(call("/tasks/1", "DELETE", undefined, 1))).status).toBe(
-    412,
-  );
-  expect((await api(call("/tasks/1", "PATCH", { done: false }))).status).toBe(
-    428,
-  );
+  expect((await api(call("/tasks/1", "DELETE", undefined, 1))).status).toBe(412);
+  expect((await api(call("/tasks/1", "PATCH", { done: false }))).status).toBe(428);
 });
 
 test("guards writes and validates input", async () => {
   const api = householdApi(new Database(":memory:"));
-  expect(
-    (await api(call("/tasks", "POST", { title: "x" }, undefined, ""))).status,
-  ).toBe(403);
-  expect((await api(call("/tasks", "POST", { title: "   " }))).status).toBe(
+  expect((await api(call("/tasks", "POST", { title: "x" }, undefined, ""))).status).toBe(
+    403,
+  );
+  expect((await api(call("/tasks", "POST", { title: "   " }))).status).toBe(400);
+  expect((await api(call("/tasks", "POST", { title: "x", person: 9 }))).status).toBe(400);
+  expect((await api(call("/tasks", "POST", { title: "x", due: "morgen" }))).status).toBe(
     400,
   );
-  expect(
-    (await api(call("/tasks", "POST", { title: "x", person: 9 }))).status,
-  ).toBe(400);
-  expect(
-    (await api(call("/tasks", "POST", { title: "x", due: "morgen" }))).status,
-  ).toBe(400);
   expect(
     (await api(call("/tasks", "POST", { title: "x", id: 5, extra: 1 }))).status,
   ).toBe(201);
@@ -145,19 +124,14 @@ test("onboards a family once and versions renames", async () => {
   expect(race.status).toBe(412);
   expect(await race.json()).toEqual({ members, version: 1 });
 
-  const grown = await api(
-    call("/family", "PUT", { members: [...members, " Cleo "] }, 1),
-  );
+  const grown = await api(call("/family", "PUT", { members: [...members, " Cleo "] }, 1));
   expect(await grown.json()).toEqual({
     members: [...members, "Cleo"],
     version: 2,
   });
+  expect((await api(call("/family", "PUT", { members: ["Ada"] }, 2))).status).toBe(400);
   expect(
-    (await api(call("/family", "PUT", { members: ["Ada"] }, 2))).status,
-  ).toBe(400);
-  expect(
-    (await api(call("/family", "PUT", { members: ["Ada", "", "C"] }, 2)))
-      .status,
+    (await api(call("/family", "PUT", { members: ["Ada", "", "C"] }, 2))).status,
   ).toBe(400);
   const { family } = await (await api(call(""))).json();
   expect(family).toEqual([...members, "Cleo"]);

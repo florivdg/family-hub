@@ -1,0 +1,104 @@
+# Kinly on a personal VPS: Caddy terminates HTTPS, the app has no published
+# port. Secrets live in /etc/kinly (see deploy/DEPLOYMENT.md), app data in the
+# kinly-data volume and encrypted backups in /var/backups/kinly.
+# Use deploy/kinly-compose instead of plain `docker compose` so the deployed
+# image tag is picked up.
+name: kinly
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  init: true
+
+services:
+  app:
+    <<: *hardening
+    image: kinly:${KINLY_TAG:-current}
+    build: .
+    restart: unless-stopped
+    env_file: ${KINLY_ENV_FILE:-/etc/kinly/kinly.env}
+    environment:
+      KINLY_HOST: 0.0.0.0
+      PORT: "3000"
+      KINLY_DATA_DIR: /data
+      # Only Caddy's fixed address may supply X-Forwarded-For.
+      KINLY_TRUSTED_PROXIES: 172.30.0.2
+      GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/google_calendar
+    secrets: [google_calendar]
+    volumes:
+      - kinly-data:/data
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    networks:
+      kinly: { ipv4_address: 172.30.0.3 }
+    stop_grace_period: 60s
+    mem_limit: 768m
+    pids_limit: 256
+    logging: &logs
+      driver: local
+      options: { max-size: 10m, max-file: "5" }
+
+  caddy:
+    <<: *hardening
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    cap_add: [NET_BIND_SERVICE]
+    depends_on:
+      app: { condition: service_healthy }
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      KINLY_DOMAIN: ${KINLY_DOMAIN:?set KINLY_DOMAIN in /etc/kinly/compose.env}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in /etc/kinly/compose.env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    tmpfs:
+      - /tmp:size=16m
+    networks:
+      kinly: { ipv4_address: 172.30.0.2 }
+    logging: *logs
+
+  # One-shot job, never started by `up`: deploy/kinly-compose run --rm backup
+  backup:
+    <<: *hardening
+    image: kinly:${KINLY_TAG:-current}
+    profiles: [tools]
+    entrypoint: ["bun", "deploy/backup.ts"]
+    command: ["create"]
+    environment:
+      KINLY_DATA_DIR: /data
+      KINLY_BACKUP_DIR: /backups
+      KINLY_BACKUP_KEY_FILE: /run/secrets/backup_key
+      KINLY_APP_HEALTH_URL: http://app:3000/healthz
+      KINLY_BACKUP_KEEP_DAILY: ${KINLY_BACKUP_KEEP_DAILY:-14}
+      KINLY_BACKUP_KEEP_MONTHLY: ${KINLY_BACKUP_KEEP_MONTHLY:-6}
+    secrets: [backup_key]
+    volumes:
+      - kinly-data:/data
+      - ${KINLY_BACKUP_HOST_DIR:-/var/backups/kinly}:/backups
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+    networks: [kinly]
+    logging: *logs
+
+secrets:
+  google_calendar:
+    file: ${KINLY_GOOGLE_CREDENTIALS:-/etc/kinly/google-calendar.json}
+  backup_key:
+    file: ${KINLY_BACKUP_KEY:-/etc/kinly/backup.key}
+
+volumes:
+  kinly-data:
+  caddy-data:
+  caddy-config:
+
+networks:
+  kinly:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24

@@ -10,10 +10,9 @@ test("logout signs out, broadcasts a random token and navigates home", async () 
     setItem: (k, v) => (stored[k] = v),
   };
   const ownWindow = !globalThis.window;
-  if (ownWindow)
-    globalThis.window = { location: { origin: "http://localhost" } };
+  if (ownWindow) globalThis.window = { location: { origin: "http://localhost" } };
   const location = globalThis.window.location;
-  const assign = location.assign;
+  const assign = Object.getOwnPropertyDescriptor(location, "assign");
   const originalFetch = globalThis.fetch;
   location.assign = (url) => visited.push(url);
   try {
@@ -40,11 +39,10 @@ test("logout signs out, broadcasts a random token and navigates home", async () 
     expect(first).toMatch(/^[0-9a-f]{24}$/);
     session.broadcastAuthChange();
     expect(stored["kinly-auth-change"]).not.toBe(first);
-    expect(session.authMessage({ code: "INVALID_CODE" })).toBe(
-      "Der Code stimmt nicht.",
-    );
+    expect(session.authMessage({ code: "INVALID_CODE" })).toBe("Der Code stimmt nicht.");
   } finally {
-    location.assign = assign;
+    if (assign) Object.defineProperty(location, "assign", assign);
+    else Reflect.deleteProperty(location, "assign");
     globalThis.fetch = originalFetch;
     if (ownWindow) delete globalThis.window;
     if (ownStorage) delete globalThis.localStorage;

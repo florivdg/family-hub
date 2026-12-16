@@ -1,6 +1,10 @@
 <script setup>
 import { CalendarCheck, ArrowRight } from "@lucide/vue";
-defineProps({ proposal: Object, day: String, deciding: Boolean });
+defineProps({
+  proposal: { type: Object, required: true },
+  day: String,
+  deciding: Boolean,
+});
 defineEmits(["decide"]);
 const states = {
   pending: "Wartet auf eure Bestätigung",
@@ -23,11 +27,7 @@ const states = {
       <small>{{ states[proposal.state] }}</small>
     </div>
     <div v-if="proposal.state === 'pending'" class="proposal-actions">
-      <button
-        type="button"
-        :disabled="deciding"
-        @click="$emit('decide', false)"
-      >
+      <button type="button" :disabled="deciding" @click="$emit('decide', false)">
         Verwerfen
       </button>
       <button

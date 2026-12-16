@@ -1,5 +1,6 @@
 import { ref, shallowRef } from "vue";
 
+/** @type {import("vue").ShallowRef<WindowEventMap["beforeinstallprompt"] | null>} */
 export const installPrompt = shallowRef(null);
 export const installed = ref(false);
 
@@ -20,9 +21,7 @@ export function setupPwa() {
     installPrompt.value = null;
   });
   if ("serviceWorker" in navigator)
-    navigator.serviceWorker
-      .register("/sw.js", { updateViaCache: "none" })
-      .catch(() => {
-        console.warn("Kinly konnte die Offline-Seite nicht einrichten.");
-      });
+    navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).catch(() => {
+      console.warn("Kinly konnte die Offline-Seite nicht einrichten.");
+    });
 }

@@ -4,7 +4,7 @@ import { family } from "@/stores/family";
 import { items } from "@/stores/items";
 import { detail } from "@/router/navigation";
 import { clock } from "@/utils/calendarDisplay";
-defineProps({ answer: Object });
+defineProps({ answer: { type: Object, required: true } });
 const assigned = (person) => family[person] ?? "Alle";
 function description(entry) {
   if (entry.day) return entry.allDay ? "Ganztags" : clock(entry.time);

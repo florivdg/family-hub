@@ -116,7 +116,7 @@ async function list(send: Transport, url: URL, searchParams: URLSearchParams) {
     maxResults: "250",
   }).toString();
   const events = [];
-  do {
+  for (;;) {
     const page = (await (await send(url, {})).json()) as {
       items?: GoogleEvent[];
       nextPageToken?: string;
@@ -124,15 +124,19 @@ async function list(send: Transport, url: URL, searchParams: URLSearchParams) {
     events.push(...(page.items ?? []).map(fromGoogle));
     if (!page.nextPageToken) break;
     url.searchParams.set("pageToken", page.nextPageToken);
-  } while (true);
+  }
   return Response.json(events);
 }
 
-export function calendarApi(calendarId: string, transport: Transport) {
-  const root =
+export function eventsEndpoint(calendarId: string) {
+  return (
     "https://www.googleapis.com/calendar/v3/calendars/" +
     encodeURIComponent(calendarId) +
-    "/events";
+    "/events"
+  );
+}
+export function calendarApi(calendarId: string, transport: Transport) {
+  const root = eventsEndpoint(calendarId);
   async function send(url: URL, init: RequestInit = {}) {
     const response = await transport(url, init);
     if (!response.ok)
@@ -152,8 +156,7 @@ export function calendarApi(calendarId: string, transport: Transport) {
     const headers = new Headers({ "Content-Type": "application/json" });
     if (id) {
       const etag = request.headers.get("if-match");
-      if (!etag || !/^"[^"]+"$/.test(etag))
-        return new Response(null, { status: 428 });
+      if (!etag || !/^"[^"]+"$/.test(etag)) return new Response(null, { status: 428 });
       headers.set("If-Match", etag);
     }
     if (method === "DELETE") {

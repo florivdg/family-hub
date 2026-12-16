@@ -1,7 +1,9 @@
-<script setup>
+<script setup lang="ts">
 import { clock, eventIcons } from "@/utils/calendarDisplay";
 import MemberAvatar from "@/components/family/MemberAvatar.vue";
-defineProps({ event: Object, to: Object });
+import type { RouteLocationRaw } from "vue-router";
+import type { CalendarEvent } from "@/composables/useCalendar";
+defineProps<{ event: CalendarEvent; to: RouteLocationRaw }>();
 </script>
 <template>
   <RouterLink class="row event" :to="to">

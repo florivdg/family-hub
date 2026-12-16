@@ -1,17 +1,30 @@
-<script setup>
+<script setup lang="ts">
 import { Users, ChevronDown } from "@lucide/vue";
 import BasePopover from "@/components/ui/BasePopover.vue";
 import { family } from "@/stores/family";
 import { personColor } from "@/utils/calendarDisplay";
 import MemberAvatar from "@/components/family/MemberAvatar.vue";
-defineProps({ mode: String, person: Number, compact: Boolean });
-defineEmits(["update"]);
+import { computed } from "vue";
+import {
+  calendarModes,
+  type CalendarMode,
+  type CalendarUpdate,
+} from "@/composables/useCalendar";
+const props = defineProps<{
+  mode: CalendarMode;
+  person: number | null;
+  compact?: boolean;
+}>();
+defineEmits<{ update: [query: CalendarUpdate] }>();
+const personLabel = computed(() =>
+  props.person === null ? "Alle" : (family[props.person] ?? "Alle"),
+);
 </script>
 <template>
   <div class="calendar-tools">
     <div class="segments">
       <button
-        v-for="v in ['Tag', 'Woche', 'Monat']"
+        v-for="v in calendarModes"
         :key="v"
         :aria-pressed="v === mode"
         :class="{ selected: v === mode }"
@@ -22,13 +35,13 @@ defineEmits(["update"]);
     </div>
     <BasePopover
       v-if="compact"
-      :label="'Filtern: ' + (family[person] ?? 'Alle')"
+      :label="'Filtern: ' + personLabel"
       trigger="person-filter"
     >
       <template #icon
-        ><Users v-if="person === null" /><MemberAvatar
-          v-else
-          :person="person" /><span>{{ family[person] ?? "Alle" }}</span
+        ><Users v-if="person === null" /><MemberAvatar v-else :person="person" /><span>{{
+          personLabel
+        }}</span
         ><ChevronDown
       /></template>
       <button

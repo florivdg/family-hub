@@ -1,23 +1,18 @@
-<script setup>
+<script setup lang="ts">
 import { personColor } from "@/utils/calendarDisplay";
-import { useCalendar } from "@/composables/useCalendar";
+import { useCalendar, type CalendarEvent } from "@/composables/useCalendar";
 import { Plus } from "@lucide/vue";
 import MemberAvatar from "@/components/family/MemberAvatar.vue";
 import { useRoute } from "vue-router";
-const dragged = defineModel("dragged");
-defineEmits(["drop"]);
+const dragged = defineModel<CalendarEvent | null>("dragged", { required: true });
+defineEmits<{ drop: [day: string, time: string] }>();
 const route = useRoute();
-defineProps({ timelineDays: Array });
+defineProps<{ timelineDays: string[] }>();
 const { mode, events, link, create } = useCalendar();
-function atHour(day, hour) {
-  return events(day).filter(
-    (i) => !i.allDay && i.time.slice(0, 2) === hour.slice(0, 2),
-  );
+function atHour(day: string, hour: string) {
+  return events(day).filter((i) => !i.allDay && i.time.slice(0, 2) === hour.slice(0, 2));
 }
-const hours = Array.from(
-  { length: 24 },
-  (_, n) => String(n).padStart(2, "0") + ":00",
-);
+const hours = Array.from({ length: 24 }, (_, n) => String(n).padStart(2, "0") + ":00");
 </script>
 <template>
   <div v-for="h in hours" :key="h" class="hour">
@@ -43,11 +38,7 @@ const hours = Array.from(
         {{ i.emoji }} {{ i.time }} · {{ i.title
         }}<MemberAvatar v-if="mode === 'Tag'" :person="i.person" />
       </RouterLink>
-      <button
-        class="slot"
-        :aria-label="`Termin am ${d} um ${h}`"
-        @click="create(d, h)"
-      >
+      <button class="slot" :aria-label="`Termin am ${d} um ${h}`" @click="create(d, h)">
         <Plus />
       </button>
     </div>
