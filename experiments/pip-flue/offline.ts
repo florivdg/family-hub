@@ -3,7 +3,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import PptxGenJS from "pptxgenjs";
 import { Document, Packer, Paragraph } from "docx";
 import { PDFDocument } from "pdf-lib";
-import { formats, filename, type WeekEvent, type Format } from "./artifacts.ts";
+import type { Format } from "../../server/pip/artifacts.ts";
+import { formats, filename, type WeekEvent } from "./artifacts.ts";
 
 // Feed two scripted tool calls through the real Anthropic streaming adapter.
 let prefix: string | undefined;
@@ -88,6 +89,57 @@ async function fixtureFile(format: Format, rows: WeekEvent[]) {
   );
 }
 
+async function message(files: Map<string, Uint8Array>, init?: RequestInit) {
+  const { tools, container, messages, cache_control } = JSON.parse(
+    String(init?.body),
+  );
+  assert.deepEqual(cache_control, { type: "ephemeral", ttl: "5m" });
+  const usage = {
+    cache_creation_input_tokens: 0,
+    cache_read_input_tokens: 0,
+  };
+  assert.equal(tools[0].name, "code_execution");
+  assert.deepEqual(
+    container.skills.map((s: { skill_id: string }) => s.skill_id),
+    formats,
+  );
+  if (!container.id) {
+    const prompt = messages[0].content;
+    const rows: WeekEvent[] = JSON.parse(
+      prompt.slice(prompt.lastIndexOf("\n") + 1),
+    );
+    assert.deepEqual(
+      rows.map((e) => e.title),
+      ["Schwimmen", "Klavier"],
+    );
+    for (const format of formats)
+      files.set(format, await fixtureFile(format, rows));
+    return Response.json({
+      usage,
+      stop_reason: "pause_turn",
+      container: { id: "demo" },
+      content: [{ type: "text", text: "Preparing the files." }],
+    });
+  }
+  assert.equal(container.id, "demo");
+  assert.equal(messages[1].role, "assistant");
+  return Response.json({
+    usage,
+    stop_reason: "end_turn",
+    content: [
+      {
+        type: "bash_code_execution_tool_result",
+        content: {
+          type: "bash_code_execution_result",
+          content: formats.map((format) => ({
+            type: "bash_code_execution_output",
+            file_id: "file_" + format,
+          })),
+        },
+      },
+    ],
+  });
+}
 // Drive the real SDK's Messages and Files requests without a key or network.
 export function fixtureClient() {
   const files = new Map<string, Uint8Array>();
@@ -96,57 +148,7 @@ export function fixtureClient() {
     maxRetries: 0,
     fetch: async (url, init) => {
       const path = new URL(String(url)).pathname;
-      if (path === "/v1/messages") {
-        const { tools, container, messages, cache_control } = JSON.parse(
-          String(init?.body),
-        );
-        assert.deepEqual(cache_control, { type: "ephemeral", ttl: "5m" });
-        const usage = {
-          cache_creation_input_tokens: 0,
-          cache_read_input_tokens: 0,
-        };
-        assert.equal(tools[0].name, "code_execution");
-        assert.deepEqual(
-          container.skills.map((s: { skill_id: string }) => s.skill_id),
-          formats,
-        );
-        if (!container.id) {
-          const prompt = messages[0].content;
-          const rows: WeekEvent[] = JSON.parse(
-            prompt.slice(prompt.lastIndexOf("\n") + 1),
-          );
-          assert.deepEqual(
-            rows.map((e) => e.title),
-            ["Schwimmen", "Klavier"],
-          );
-          for (const format of formats)
-            files.set(format, await fixtureFile(format, rows));
-          return Response.json({
-            usage,
-            stop_reason: "pause_turn",
-            container: { id: "demo" },
-            content: [{ type: "text", text: "Preparing the files." }],
-          });
-        }
-        assert.equal(container.id, "demo");
-        assert.equal(messages[1].role, "assistant");
-        return Response.json({
-          usage,
-          stop_reason: "end_turn",
-          content: [
-            {
-              type: "bash_code_execution_tool_result",
-              content: {
-                type: "bash_code_execution_result",
-                content: formats.map((format) => ({
-                  type: "bash_code_execution_output",
-                  file_id: "file_" + format,
-                })),
-              },
-            },
-          ],
-        });
-      }
+      if (path === "/v1/messages") return message(files, init);
       const format = formats.find((f) =>
         path.startsWith("/v1/files/file_" + f),
       );

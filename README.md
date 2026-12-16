@@ -160,6 +160,19 @@ jede Minute und beim Zurückkehren in den Tab.
 Die Bilder der Aktivitäten stammen aus [Fluent Emoji](https://github.com/microsoft/fluentui-emoji)
 von Microsoft ([MIT-Lizenz](public/week/LICENSE.txt)).
 
+## Code prüfen
+
+`bun run check` führt [Fallow](https://fallow.tools/docs/analysis/), den
+TypeScript-Check, die Tests und den Vite-Build aus. Mit `bun run fallow`
+erscheint der ausführliche Bericht zu ungenutztem Code, Duplikaten und
+Komplexität. `bun run fallow --no-cache` analysiert die Dateien neu.
+
+[Die Fallow-Konfiguration](.fallowrc.json) beschreibt zwei Einstiegspunkte,
+die sich aus den Imports allein nicht ergeben. Vite lädt den Three.js-Katalog
+für TresJS über `resolveId`. Der Flue-Test startet den Worker `pip.ts` als
+eigenen Prozess. Die regulären Prüfungen umfassen auch das Experiment.
+Seine [Offline-Dokumenttests](experiments/pip-flue/README.md) laufen separat.
+
 ## Orientierung im Code
 
 `src/main.js` startet die App. `src/App.vue` verbindet Navigation, aktuelle

@@ -10,7 +10,7 @@ import {
   useResponseFinish,
 } from "@flue/runtime";
 import { sqlite, start } from "@flue/runtime/node";
-import { MODEL, pipProvider } from "./provider.ts";
+import { MODEL, pipProvider } from "../../server/pip/provider.ts";
 import Anthropic from "@anthropic-ai/sdk";
 import * as v from "valibot";
 import {
@@ -30,6 +30,27 @@ const client = offline
 const receipt = join(dir, "receipt.txt");
 let generation: ReturnType<typeof makeArtifacts> | undefined;
 
+function reportFailure(error: Error) {
+  if (error instanceof Anthropic.APIError) {
+    console.error(
+      "Hosted tool error:",
+      error.status,
+      error.type,
+      error.requestID,
+    );
+  } else {
+    console.error("Document generation failed:", error.message);
+  }
+  return null;
+}
+async function saveFiles(files: Awaited<ReturnType<typeof makeArtifacts>>) {
+  const result = [];
+  for (const { name, bytes } of files) {
+    await writeFile(join(dir, name), bytes, { mode: 0o600 });
+    result.push({ name, size: bytes.length });
+  }
+  return result;
+}
 function Pip() {
   useModel(`anthropic/${MODEL}`, { thinkingLevel: "off" });
   useResponseFinish(({ response }) => {
@@ -73,25 +94,9 @@ function Pip() {
     async run({ signal }) {
       if (!week) return { output: "Call read_week first." };
       generation ??= makeArtifacts(client, week, signal);
-      const files = await generation.catch((error) => {
-        if (error instanceof Anthropic.APIError) {
-          console.error(
-            "Hosted tool error:",
-            error.status,
-            error.type,
-            error.requestID,
-          );
-        } else {
-          console.error("Document generation failed:", error.message);
-        }
-        return null;
-      });
+      const files = await generation.catch(reportFailure);
       if (!files) return { output: "Generation failed", terminate: true };
-      const result = [];
-      for (const { name, bytes } of files) {
-        await writeFile(join(dir, name), bytes, { mode: 0o600 });
-        result.push({ name, size: bytes.length });
-      }
+      const result = await saveFiles(files);
       // Repeated writes to the same part replace it, so publish the complete list.
       publish({ files: result });
       return { output: result, terminate: true };

@@ -51,26 +51,7 @@ function changes(item, known) {
   return Object.keys(patch).length ? patch : null;
 }
 
-export function useHousehold() {
-  const router = useRouter();
-  const cache = useQueryCache();
-  const snapshot = useQuery({
-    key: ["household"],
-    query: ({ signal }) => request("", { signal }),
-    staleTime: 10000,
-  });
-  const { mutateAsync } = useMutation({
-    mutation: ({ path, method, body, version }) =>
-      request(path, {
-        method,
-        headers: version === undefined ? {} : { "If-Match": String(version) },
-        body: body === undefined ? undefined : JSON.stringify(body),
-      }),
-  });
-
-  const known = new Map();
-  let knownFamily = null;
-  let familyVersion = 0;
+function useWrites(snapshot, cache) {
   let busy = 0;
   let timer;
   let queue = Promise.resolve();
@@ -95,28 +76,51 @@ export function useHousehold() {
     return queue;
   }
 
-  function apply(data) {
-    known.clear();
-    for (const task of data.tasks) known.set(task.id, task);
-    sharedTasks.value = data.tasks.map((task) => ({ ...task })).reverse();
+  return {
+    enqueue,
+    idle: () => !busy,
+    pending: () => !!timer,
+    debounce(job) {
+      clearTimeout(timer);
+      timer = job
+        ? setTimeout(() => {
+            timer = undefined;
+            job();
+          }, 400)
+        : undefined;
+    },
+  };
+}
+function useFamilySync({ enqueue, mutateAsync }) {
+  let knownFamily = null;
+  let familyVersion = 0;
+  function saveFamily() {
+    if (!knownFamily || family.join("\n") === knownFamily.join("\n")) return;
+    const members = [...family];
+    knownFamily = members;
+    enqueue(async () => {
+      const saved = await mutateAsync({
+        path: "/family",
+        method: "PUT",
+        body: { members },
+        version: familyVersion,
+      });
+      familyVersion = saved.version;
+    });
+  }
+  watch(family, saveFamily, { deep: true });
+
+  return (data) => {
     familyVersion = data.familyVersion;
     knownFamily = [...data.family];
     roles.splice(0, roles.length, ...data.roles);
     family.splice(0, family.length, ...data.family);
     if (currentParent.value)
       currentParent.value.name = family[currentParent.value.person];
-  }
-
-  watch(
-    snapshot.data,
-    (data) => {
-      if (data && !busy && !timer) apply(data);
-    },
-    { immediate: true },
-  );
-
+  };
+}
+function useTaskSync({ known, enqueue, mutateAsync, debounce }) {
   function flush() {
-    timer = undefined;
     for (const item of sharedTasks.value) {
       const before = known.get(item.id);
       const patch = before && changes(item, before);
@@ -137,34 +141,16 @@ export function useHousehold() {
   watch(
     sharedTasks,
     () => {
-      clearTimeout(timer);
-      timer = undefined;
-      if (
-        sharedTasks.value.some(
-          (item) => known.has(item.id) && changes(item, known.get(item.id)),
-        )
-      )
-        timer = setTimeout(flush, 400);
+      const dirty = sharedTasks.value.some(
+        (item) => known.has(item.id) && changes(item, known.get(item.id)),
+      );
+      debounce(dirty ? flush : null);
     },
     { deep: true },
   );
-
-  function saveFamily() {
-    if (!knownFamily || family.join("\n") === knownFamily.join("\n")) return;
-    const members = [...family];
-    knownFamily = members;
-    enqueue(async () => {
-      const saved = await mutateAsync({
-        path: "/family",
-        method: "PUT",
-        body: { members },
-        version: familyVersion,
-      });
-      familyVersion = saved.version;
-    });
-  }
-  watch(family, saveFamily, { deep: true });
-
+  return flush;
+}
+function installTaskCreation({ known, enqueue, mutateAsync }, router) {
   household.create = (item) => {
     const draft = {
       id: "neu-" + crypto.randomUUID(),
@@ -210,7 +196,8 @@ export function useHousehold() {
       };
     });
   };
-
+}
+function installTaskRemoval({ known, enqueue, mutateAsync }) {
   household.remove = (item) => {
     const index = sharedTasks.value.indexOf(item);
     if (index < 0) return;
@@ -226,26 +213,63 @@ export function useHousehold() {
       }),
     );
   };
-
+}
+function useHouseholdRefresh(snapshot, { idle, pending, debounce }, flush) {
   const poll = setInterval(() => {
-    if (!document.hidden && !busy) snapshot.refresh();
+    if (!document.hidden && idle()) snapshot.refresh();
   }, 30000);
   function flushSoon() {
-    if (timer) {
-      clearTimeout(timer);
+    if (pending()) {
+      debounce(null);
       flush();
     }
   }
   const visible = () =>
-    document.hidden ? flushSoon() : !busy && snapshot.refresh();
+    document.hidden ? flushSoon() : idle() && snapshot.refresh();
   document.addEventListener("focusout", flushSoon);
   document.addEventListener("visibilitychange", visible);
   onUnmounted(() => {
     clearInterval(poll);
-    clearTimeout(timer);
+    debounce(null);
     document.removeEventListener("focusout", flushSoon);
     document.removeEventListener("visibilitychange", visible);
     household.create = household.remove = null;
   });
+}
+export function useHousehold() {
+  const router = useRouter();
+  const cache = useQueryCache();
+  const snapshot = useQuery({
+    key: ["household"],
+    query: ({ signal }) => request("", { signal }),
+    staleTime: 10000,
+  });
+  const { mutateAsync } = useMutation({
+    mutation: ({ path, method, body, version }) =>
+      request(path, {
+        method,
+        headers: version === undefined ? {} : { "If-Match": String(version) },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      }),
+  });
+
+  const known = new Map();
+  const sync = { known, mutateAsync, ...useWrites(snapshot, cache) };
+  const applyFamily = useFamilySync(sync);
+  const flush = useTaskSync(sync);
+  installTaskCreation(sync, router);
+  installTaskRemoval(sync);
+  useHouseholdRefresh(snapshot, sync, flush);
+  watch(
+    snapshot.data,
+    (data) => {
+      if (!data || !sync.idle() || sync.pending()) return;
+      known.clear();
+      for (const task of data.tasks) known.set(task.id, task);
+      sharedTasks.value = data.tasks.map((task) => ({ ...task })).reverse();
+      applyFamily(data);
+    },
+    { immediate: true },
+  );
   return snapshot;
 }

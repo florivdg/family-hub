@@ -12,7 +12,9 @@ Use Flue for Pip. The isolated test ran Flue 2.3.1 in a Bun 1.4.5 worker beside 
 
 ## Run locally
 
-From this directory with Bun and Node installed, run the following for the offline suite.
+The experiment imports the Claude provider and document generation code from
+`server/pip`. Run `bun install --frozen-lockfile` at the repository root first.
+Then run the offline suite from this directory with Bun and Node installed.
 
 ```sh
 bun install --frozen-lockfile

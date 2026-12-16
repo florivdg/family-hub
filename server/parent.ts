@@ -1,6 +1,7 @@
+import { dataDir } from "./data-dir.ts";
+import { parentCommand } from "./parent-command.ts";
 import { importLegacyChat } from "./pip/api.ts";
 import { Database } from "bun:sqlite";
-import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
@@ -32,49 +33,45 @@ async function readPassword() {
   }
 }
 
-async function main() {
-  const local = Bun.argv.includes("--local");
-  const dir = join(
-    Bun.env.KINLY_DATA_DIR || ".kinly",
-    local ? "local" : "family",
-  );
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const db = new Database(join(dir, "kinly.sqlite"), { create: true });
-  householdApi(db);
-  const list = profiles(db);
-  if (Bun.argv.includes("--import-chat")) {
-    const args = Bun.argv.slice(2).filter((a) => a !== "--local");
-    if (
-      args.length !== 2 ||
-      args[0] !== "--import-chat" ||
-      !/^\d+$/.test(args[1]) ||
-      list[Number(args[1])]?.role !== "parent"
-    )
-      throw new Error(
-        "bun run parent [--local] --import-chat <Elternprofilnummer>",
-      );
-    const authDb = new Database(join(dir, "auth.sqlite"), { readonly: true });
+function importChat(db: Database, dir: string, person: number) {
+  const authDb = new Database(join(dir, "auth.sqlite"), { readonly: true });
+  try {
     const user = authDb
       .query<{ id: string }, [number]>("SELECT id FROM user WHERE person=?")
-      .get(Number(args[1]));
-    authDb.close();
+      .get(person);
     if (!user) throw new Error("Zuerst ein Elternkonto anlegen.");
     console.log("Übernommene Gesprächsrunden:", importLegacyChat(db, user.id));
+  } finally {
+    authDb.close();
+  }
+}
+function readCommand(dir: string) {
+  const db = new Database(join(dir, "kinly.sqlite"), { create: true });
+  householdApi(db);
+
+  try {
+    const list = profiles(db);
+    const command = parentCommand(
+      Bun.argv.slice(2).filter((a) => a !== "--local"),
+      list,
+    );
+    if (command.action === "list") {
+      for (const p of list) console.log(p.person, p.name, p.role);
+      return;
+    }
+    if (command.action === "import")
+      return importChat(db, dir, command.profile.person);
+    return command;
+  } finally {
     db.close();
-    return;
   }
-  db.close();
-  if (Bun.argv.includes("--list")) {
-    for (const p of list) console.log(p.person, p.name, p.role);
-    return;
-  }
-  const args = Bun.argv.slice(2).filter((a) => a !== "--local");
-  const [slot, email] = args;
-  if (args.length !== 2 || !/^\d+$/.test(slot) || !email?.includes("@"))
-    throw new Error("bun run parent [--local] <Profilnummer> <E-Mail>");
-  const profile = list[Number(slot)];
-  if (profile?.role !== "parent")
-    throw new Error("Bitte ein Elternprofil auswählen.");
+}
+async function main() {
+  const local = Bun.argv.includes("--local");
+  const dir = dataDir(local);
+  const command = readCommand(dir);
+  if (!command) return;
+  const { profile, email } = command;
   const config = authConfig(dir, local);
   const authDb = new Database(join(dir, "auth.sqlite"), { create: true });
   try {

@@ -4,8 +4,7 @@ import { createPinia } from "pinia";
 import { PiniaColada, useQuery } from "@pinia/colada";
 import { createRouter, createMemoryHistory } from "vue-router";
 
-test("Pip sends, polls while pending and confirms calendar proposals", async () => {
-  const original = globalThis.fetch;
+async function parentSession() {
   globalThis.document = {
     hidden: false,
     documentElement: { dataset: { calendar: "google" } },
@@ -13,11 +12,6 @@ test("Pip sends, polls while pending and confirms calendar proposals", async () 
   const ownStorage = !globalThis.localStorage;
   if (ownStorage)
     globalThis.localStorage = { getItem: () => null, setItem() {} };
-  // session.js creates its auth client from window.location on first import
-  // and the module stays cached for later test files, so set a same-origin
-  // window before importing it.
-  if (!globalThis.window)
-    globalThis.window = { location: { origin: "http://localhost" } };
   const { currentParent } = await import("@/stores/session");
   currentParent.value = {
     id: "p1",
@@ -25,11 +19,47 @@ test("Pip sends, polls while pending and confirms calendar proposals", async () 
     email: "a@x.test",
     person: 0,
   };
-  const { usePip } = await import("@/composables/usePip");
-  const { text, fileSize } = await import("@/stores/chat");
-  const state = { enabled: true, messages: [] };
+  return () => {
+    delete globalThis.document;
+    currentParent.value = null;
+    if (ownStorage) delete globalThis.localStorage;
+  };
+}
+function readThread(state, url) {
+  expect(url.startsWith("/api/pip/threads/")).toBe(true);
+  const asked = decodeURIComponent(url.split("/").pop());
+  if (asked !== state.thread)
+    return Response.json({
+      id: asked,
+      title: "",
+      more: false,
+      cursor: null,
+      messages: [],
+    });
+  const pending = state.messages.find((m) => m.status === "pending");
+  if (pending && ++state.polls > 1) {
+    pending.status = "done";
+    state.messages.push({
+      id: "r1",
+      mine: false,
+      status: "done",
+      body: "Hier ist der Plan.",
+      files: [{ name: "Woche.pdf", url: "/files/1", size: 2048 }],
+      proposal: { summary: "Schwimmen Fr 16 Uhr", state: "pending" },
+    });
+  }
+  return Response.json({
+    id: asked,
+    title: "",
+    more: false,
+    cursor: null,
+    messages: structuredClone(state.messages),
+  });
+}
+function mockPip() {
+  const state = { polls: 0, messages: [] };
   const calls = [];
-  let polls = 0;
+
   let events = 0;
   globalThis.fetch = async (url, options = {}) => {
     const method = options.method ?? "GET";
@@ -40,40 +70,10 @@ test("Pip sends, polls while pending and confirms calendar proposals", async () 
     }
     if (method === "GET" && url === "/api/pip")
       return Response.json({ enabled: true, threads: [] });
-    if (method === "GET") {
-      expect(url.startsWith("/api/pip/threads/")).toBe(true);
-      const asked = decodeURIComponent(url.split("/").pop());
-      if (asked !== state.thread)
-        return Response.json({
-          id: asked,
-          title: "",
-          more: false,
-          cursor: null,
-          messages: [],
-        });
-      const pending = state.messages.find((m) => m.status === "pending");
-      if (pending && ++polls > 1) {
-        pending.status = "done";
-        state.messages.push({
-          id: "r1",
-          mine: false,
-          status: "done",
-          body: "Hier ist der Plan.",
-          files: [{ name: "Woche.pdf", url: "/files/1", size: 2048 }],
-          proposal: { summary: "Schwimmen Fr 16 Uhr", state: "pending" },
-        });
-      }
-      return Response.json({
-        id: decodeURIComponent(url.split("/").pop()),
-        title: "",
-        more: false,
-        cursor: null,
-        messages: structuredClone(state.messages),
-      });
-    }
+    if (method === "GET") return readThread(state, url);
     if (url === "/api/pip") {
       const { message, id, thread } = JSON.parse(options.body);
-      expect(thread).toBe(pip.thread.value);
+
       state.thread = thread;
       state.messages.push({ id, mine: true, body: message, status: "pending" });
       return new Response(null, { status: 202 });
@@ -86,6 +86,10 @@ test("Pip sends, polls while pending and confirms calendar proposals", async () 
     }
     return Response.json({ error: "Unbekannt" }, { status: 404 });
   };
+  return { calls, eventCount: () => events };
+}
+async function mountPip() {
+  const { usePip } = await import("@/composables/usePip");
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: "/", component: {} }],
@@ -103,9 +107,35 @@ test("Pip sends, polls while pending and confirms calendar proposals", async () 
       return () => null;
     },
   });
-  const flush = (ms = 10) => Bun.sleep(ms);
+  app.use(createPinia()).use(PiniaColada).use(router).mount({});
+  return { app, pip };
+}
+const flush = (ms = 10) => Bun.sleep(ms);
+async function checkThreadSwitch(pip, calls) {
+  // A new chat starts empty under a fresh thread id; the old one reopens.
+  const old = pip.thread.value;
+  expect(pip.newChat()).toBe(true);
+  expect(pip.thread.value).not.toBe(old);
+  await flush();
+  expect(pip.messages.value).toEqual([]);
+  expect(pip.open(old)).toBe(true);
+  await flush();
+  expect(pip.messages.value).toHaveLength(2);
+  expect(
+    calls.every(
+      (c) =>
+        !c.url.startsWith("/api/pip/threads/") ||
+        /^\/api\/pip\/threads\/[0-9a-f-]{36}$/.test(c.url),
+    ),
+  ).toBe(true);
+}
+test("Pip sends, polls while pending and confirms calendar proposals", async () => {
+  const original = globalThis.fetch;
+  const cleanup = await parentSession();
+  const { text, fileSize } = await import("@/stores/chat");
+  const { calls, eventCount } = mockPip();
+  const { app, pip } = await mountPip();
   try {
-    app.use(createPinia()).use(PiniaColada).use(router).mount({});
     await flush();
     expect(pip.messages.value).toEqual([]);
     text.value = "Wochenplan als PDF";
@@ -119,6 +149,7 @@ test("Pip sends, polls while pending and confirms calendar proposals", async () 
     const post = calls.find((c) => c.method === "POST");
     expect(post.headers["X-Kinly"]).toBe("pip");
     expect(JSON.parse(post.body)).toMatchObject({
+      thread: pip.thread.value,
       message: "Wochenplan als PDF",
       day: "2026-12-16",
     });
@@ -129,35 +160,18 @@ test("Pip sends, polls while pending and confirms calendar proposals", async () 
     expect(pip.thinking.value).toBe(false);
     expect(pip.messages.value[1].files[0].name).toBe("Woche.pdf");
     expect(await pip.decide("r1", false)).toBe(false);
-    const before = events;
+    const before = eventCount();
     expect(await pip.decide("r1", true)).toBe(true);
     await flush();
     const decision = calls.findLast((c) => c.url.endsWith("/decision"));
     expect(decision.headers["X-Kinly"]).toBe("pip");
-    expect(events).toBeGreaterThan(before);
+    expect(eventCount()).toBeGreaterThan(before);
     expect(pip.messages.value[1].proposal.state).toBe("confirmed");
     expect(fileSize(2048)).toBe("2 KB");
-    // A new chat starts empty under a fresh thread id; the old one reopens.
-    const old = pip.thread.value;
-    expect(pip.newChat()).toBe(true);
-    expect(pip.thread.value).not.toBe(old);
-    await flush();
-    expect(pip.messages.value).toEqual([]);
-    expect(pip.open(old)).toBe(true);
-    await flush();
-    expect(pip.messages.value).toHaveLength(2);
-    expect(
-      calls.every(
-        (c) =>
-          !c.url.startsWith("/api/pip/threads/") ||
-          /^\/api\/pip\/threads\/[0-9a-f-]{36}$/.test(c.url),
-      ),
-    ).toBe(true);
+    await checkThreadSwitch(pip, calls);
   } finally {
     app.unmount();
     globalThis.fetch = original;
-    delete globalThis.document;
-    currentParent.value = null;
-    if (ownStorage) delete globalThis.localStorage;
+    cleanup();
   }
 });

@@ -3,18 +3,13 @@ import { currentParent } from "@/stores/session";
 import { computed, ref, onMounted } from "vue";
 import { useRoute } from "vue-router";
 import { Trash2, Check } from "@lucide/vue";
-import {
-  items,
-  addItem,
-  eventIcons,
-  removeItem,
-  toggle,
-  serverMode,
-} from "@/stores/items";
+import { items, addItem, removeItem, toggle } from "@/stores/items";
+import { serverMode } from "@/config";
 import { useEventDraft, useEventWrite } from "@/composables/useGoogleCalendar";
 import { family } from "@/stores/family";
 import { notify } from "@/stores/ui";
 import { useDay } from "@/composables/useDay";
+import EventFields from "./EventFields.vue";
 import MemberPicker from "@/components/family/MemberPicker.vue";
 const route = useRoute(),
   emit = defineEmits(["close"]);
@@ -22,6 +17,8 @@ const { day } = useDay();
 const event = route.name === "Termin",
   fresh = route.params.id === "neu";
 const kind = event ? "Termin" : "Aufgabe";
+const heading = fresh ? kind + " erstellen" : kind;
+const saveLabel = fresh ? heading : "Fertig";
 const remote = event && serverMode;
 const saved = remote && !fresh ? useEventDraft(route.params.id) : null;
 const { write, isLoading } = useEventWrite();
@@ -52,16 +49,25 @@ const item = computed(() =>
 onMounted(() => {
   if (fresh) title.value?.focus();
 });
+function inputTitle(e) {
+  if (fresh || e.target.value.trim()) item.value.title = e.target.value;
+}
+function saveLocal() {
+  if (!fresh) return true;
+  addItem(draft.value);
+  notify(kind + " erstellt");
+  return true;
+}
+const loadMessage = computed(() =>
+  saved?.isPending.value
+    ? "Termin wird geladen …"
+    : saved?.error.value?.message || "Eintrag nicht gefunden.",
+);
 async function save() {
   item.value.title = title.value.value.trim();
-  if (remote) {
-    if (!item.value.title || !(await write(item.value))) return;
-  } else if (fresh) {
-    if (!draft.value.title.trim()) return;
-    addItem(draft.value);
-    notify(kind + " erstellt");
-  }
-  emit("close", item.value.day);
+  if (!item.value.title) return;
+  const ok = remote ? await write(item.value) : saveLocal();
+  if (ok) emit("close", item.value.day);
 }
 async function erase() {
   if (remote) {
@@ -78,7 +84,7 @@ function change(e, key) {
 </script>
 <template>
   <form v-if="item" class="editor" @submit.prevent="save">
-    <h2>{{ kind }}{{ fresh ? " erstellen" : "" }}</h2>
+    <h2>{{ heading }}</h2>
     <label
       >Titel<input
         ref="title"
@@ -86,52 +92,9 @@ function change(e, key) {
         required
         pattern=".*\S.*"
         @change="change($event, 'title')"
-        @input="
-          (fresh || $event.target.value.trim()) &&
-          (item.title = $event.target.value)
-        "
+        @input="inputTitle"
     /></label>
-    <template v-if="event">
-      <div class="choices">
-        <button
-          v-for="icon in eventIcons"
-          :key="icon"
-          type="button"
-          :class="{ selected: item.emoji === icon }"
-          @click="item.emoji = icon"
-        >
-          {{ icon }}
-        </button>
-      </div>
-      <label
-        >Datum<input
-          type="date"
-          required
-          :value="item.day"
-          @change="change($event, 'day')"
-      /></label>
-      <label v-if="!item.allDay"
-        >Uhrzeit<input
-          type="time"
-          required
-          :value="item.time"
-          @change="change($event, 'time')"
-      /></label>
-      <label v-if="remote && !item.allDay"
-        >Dauer in Minuten<input
-          type="number"
-          min="1"
-          max="525600"
-          required
-          v-model.number="item.duration"
-      /></label>
-      <label v-if="remote" class="row"
-        >Ganztägig<input
-          type="checkbox"
-          v-model="item.allDay"
-          @change="item.duration = item.allDay ? 1440 : 60"
-      /></label>
-    </template>
+    <EventFields v-if="event" :item="item" :remote="remote" @change="change" />
     <template v-else>
       <button
         type="button"
@@ -153,12 +116,11 @@ function change(e, key) {
       />
     </label>
     <button class="pill primary" :disabled="isLoading">
-      {{ fresh ? kind + " erstellen" : "Fertig" }}
+      {{ saveLabel }}
     </button>
     <button type="button" v-if="!fresh" :disabled="isLoading" @click="erase">
       <Trash2 /> Löschen
     </button>
   </form>
-  <p v-else-if="saved?.isPending.value">Termin wird geladen …</p>
-  <p v-else>{{ saved?.error.value?.message || "Eintrag nicht gefunden." }}</p>
+  <p v-else>{{ loadMessage }}</p>
 </template>

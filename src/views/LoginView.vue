@@ -1,7 +1,8 @@
 <script setup>
-import { ref, nextTick } from "vue";
-import { KeyRound, ArrowLeft } from "@lucide/vue";
-import { authClient, completeLogin, authMessage } from "@/stores/session";
+import SignInForm from "@/components/auth/SignInForm.vue";
+import { ref, nextTick, computed } from "vue";
+import { ArrowLeft } from "@lucide/vue";
+import { authClient, completeLogin, authMessage } from "@/auth";
 import "@/assets/styles/auth.css";
 
 const step = ref("password"); // password | totp | backup
@@ -12,6 +13,28 @@ const trustDevice = ref(false);
 const busy = ref(false);
 const error = ref("");
 const codeInput = ref(null);
+const codeModes = {
+  totp: {
+    title: "Bestätigungscode",
+    hint: "Gib den 6-stelligen Code aus deiner Authenticator-App ein.",
+    input: {
+      inputmode: "numeric",
+      autocomplete: "one-time-code",
+      maxlength: 6,
+      pattern: "[0-9]{6}",
+    },
+    other: "backup",
+    switchLabel: "Kein Zugriff auf die App? Backup-Code nutzen",
+  },
+  backup: {
+    title: "Backup-Code",
+    hint: "Gib einen deiner gespeicherten Backup-Codes ein. Jeder Code gilt nur einmal.",
+    input: { inputmode: "text", autocomplete: "off", maxlength: 32 },
+    other: "totp",
+    switchLabel: "Doch lieber die Authenticator-App",
+  },
+};
+const mode = computed(() => codeModes[step.value]);
 
 async function run(task) {
   if (busy.value) return;
@@ -92,68 +115,24 @@ async function goTo(next) {
     <section class="auth-card" aria-labelledby="auth-title">
       <p class="auth-brand">Kinly</p>
 
-      <form v-if="step === 'password'" @submit.prevent="signIn">
-        <h1 id="auth-title">Willkommen zurück</h1>
-        <p class="auth-lead">Melde dich mit deinem Elternkonto an.</p>
-        <label class="auth-field">
-          E-Mail
-          <input
-            v-model="email"
-            type="email"
-            name="email"
-            autocomplete="username webauthn"
-            required
-            autofocus
-          />
-        </label>
-        <label class="auth-field">
-          Passwort
-          <input
-            v-model="password"
-            type="password"
-            name="password"
-            autocomplete="current-password"
-            required
-          />
-        </label>
-        <p v-if="error" class="auth-error" role="alert">{{ error }}</p>
-        <button class="auth-primary" type="submit" :disabled="busy">
-          {{ busy ? "Einen Moment …" : "Anmelden" }}
-        </button>
-        <div class="auth-divider"><span>oder</span></div>
-        <button
-          class="auth-secondary"
-          type="button"
-          :disabled="busy"
-          @click="signInWithPasskey"
-        >
-          <KeyRound /> Mit Passkey anmelden
-        </button>
-        <p class="auth-hint">
-          Neue Konten legt ein Elternteil für die Familie an.
-        </p>
-      </form>
-
+      <SignInForm
+        v-if="step === 'password'"
+        v-model:email="email"
+        v-model:password="password"
+        :busy="busy"
+        :error="error"
+        @password-login="signIn"
+        @passkey-login="signInWithPasskey"
+      />
       <form v-else @submit.prevent="verify">
-        <h1 id="auth-title">
-          {{ step === "totp" ? "Bestätigungscode" : "Backup-Code" }}
-        </h1>
-        <p class="auth-lead">
-          {{
-            step === "totp"
-              ? "Gib den 6-stelligen Code aus deiner Authenticator-App ein."
-              : "Gib einen deiner gespeicherten Backup-Codes ein. Jeder Code gilt nur einmal."
-          }}
-        </p>
+        <h1 id="auth-title">{{ mode.title }}</h1>
+        <p class="auth-lead">{{ mode.hint }}</p>
         <label class="auth-field">
           Code
           <input
             ref="codeInput"
             v-model="code"
-            :inputmode="step === 'totp' ? 'numeric' : 'text'"
-            :autocomplete="step === 'totp' ? 'one-time-code' : 'off'"
-            :maxlength="step === 'totp' ? 6 : 32"
-            :pattern="step === 'totp' ? '[0-9]{6}' : null"
+            v-bind="mode.input"
             spellcheck="false"
             required
           />
@@ -166,16 +145,8 @@ async function goTo(next) {
         <button class="auth-primary" type="submit" :disabled="busy">
           {{ busy ? "Prüfe …" : "Bestätigen" }}
         </button>
-        <button
-          class="auth-link"
-          type="button"
-          @click="goTo(step === 'totp' ? 'backup' : 'totp')"
-        >
-          {{
-            step === "totp"
-              ? "Kein Zugriff auf die App? Backup-Code nutzen"
-              : "Doch lieber die Authenticator-App"
-          }}
+        <button class="auth-link" type="button" @click="goTo(mode.other)">
+          {{ mode.switchLabel }}
         </button>
         <button
           class="auth-link"

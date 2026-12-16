@@ -2,11 +2,7 @@ import { computed, ref, watch } from "vue";
 import { loadItems, saveItems } from "@/data/itemStorage";
 import { notify, celebrate } from "./ui";
 import { shift } from "@/utils/dates";
-export const eventIcons = ["🎒", "⚽", "🍝", "🎹", "🚗", "🎂", "📅"];
-
-export const serverMode = ["google", "local"].includes(
-  document.documentElement.dataset.calendar,
-);
+import { serverMode } from "@/config";
 export const googleEvents = ref([]);
 // With the shared backend, tasks live on the server; useHousehold() fills
 // sharedTasks and registers the write hooks used below.

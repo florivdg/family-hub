@@ -1,4 +1,5 @@
 <script setup>
+import WallLinkDetails from "@/components/WallLinkDetails.vue";
 import { ref } from "vue";
 import { useQuery, useMutation } from "@pinia/colada";
 import { Monitor } from "@lucide/vue";
@@ -34,23 +35,16 @@ const { mutate, isLoading } = useMutation({
     const url = location.origin + "/kinder#token=" + result.token;
     issued.value = { url, id: result.id };
     qr.value = "";
-    if (local) return;
-    qr.value = await QRCode.toDataURL(url, { width: 192, margin: 2 }).catch(
-      () => "",
-    );
+    qr.value = await wallCode(url);
   },
   onError: () => notify("Wanddisplay konnte nicht aktualisiert werden."),
 });
+function wallCode(url) {
+  if (local) return "";
+  return QRCode.toDataURL(url, { width: 192, margin: 2 }).catch(() => "");
+}
 function revoke(link) {
   if (confirm("Link für „" + link.label + "“ sperren?")) mutate(link.id);
-}
-async function copy() {
-  try {
-    await navigator.clipboard.writeText(issued.value.url);
-    notify("Link kopiert");
-  } catch {
-    notify("Bitte den Link im Feld kopieren.");
-  }
 }
 </script>
 <template>
@@ -77,30 +71,12 @@ async function copy() {
           Link erstellen
         </button>
       </form>
-      <div v-if="issued" class="auth-step">
-        <p class="auth-muted">
-          {{ qr ? "Jetzt scannen oder kopieren." : "Jetzt kopieren." }} Der Link
-          wird nur einmal angezeigt.
-        </p>
-        <img
-          v-if="qr"
-          class="auth-qr"
-          :src="qr"
-          alt="QR-Code für die Kinderansicht"
-        />
-        <div class="auth-inline">
-          <input
-            readonly
-            :value="issued.url"
-            aria-label="Privater Display-Link"
-            @focus="$event.target.select()"
-          />
-          <button class="auth-secondary compact" @click="copy">Kopieren</button>
-        </div>
-        <button class="auth-secondary compact" @click="issued = null">
-          Fertig
-        </button>
-      </div>
+      <WallLinkDetails
+        v-if="issued"
+        :url="issued.url"
+        :qr="qr"
+        @close="issued = null"
+      />
       <button v-if="links.error.value" @click="links.refetch()">
         Links erneut laden
       </button>

@@ -4,7 +4,8 @@ import { useRoute } from "vue-router";
 import { useDay } from "./useDay";
 import { dayKey } from "@/utils/dates";
 import { family } from "@/stores/family";
-import { serverMode, googleEvents } from "@/stores/items";
+import { serverMode } from "@/config";
+import { googleEvents } from "@/stores/items";
 import { notify } from "@/stores/ui";
 
 export const kidsWeek = ref(null);

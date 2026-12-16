@@ -1,5 +1,6 @@
 <script setup>
-import { family, personColor } from "@/stores/family";
+import { family } from "@/stores/family";
+import { personColor } from "@/utils/calendarDisplay";
 defineProps({ person: Number });
 </script>
 <template>

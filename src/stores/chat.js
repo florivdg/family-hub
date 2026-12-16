@@ -1,7 +1,9 @@
 import { currentParent } from "./session";
 import { ref, watch } from "vue";
-import { dateLabel, shift, today } from "@/utils/dates";
-import { serverMode, tasks, schedule } from "./items";
+import { dateLabel } from "@/utils/calendarDisplay";
+import { shift, today } from "@/utils/dates";
+import { serverMode } from "@/config";
+import { tasks, schedule } from "./items";
 
 // Pip talks to the server only in Bun mode.
 // The Vite dev build keeps the local demo answers below.

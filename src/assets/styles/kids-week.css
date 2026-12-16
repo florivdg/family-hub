@@ -16,69 +16,6 @@
     650 16px/1.2 "Nunito Variable",
     sans-serif;
 }
-.week-bar,
-.week-switch,
-.who {
-  display: flex;
-  align-items: center;
-}
-.week-bar {
-  margin: 0 0.4vw 4dvh;
-  gap: 0.8vw;
-}
-.kids-week .week-bar .sun {
-  width: clamp(48px, 8vmin, 100px);
-  rotate: -10deg;
-  margin-right: 0.4vw;
-}
-.week-title {
-  margin-right: auto;
-}
-.kids-week h1 {
-  font:
-    850 clamp(28px, min(3.4vw, 4.8dvh), 64px)/1.1 "Nunito Variable",
-    sans-serif;
-  letter-spacing: -0.05em;
-}
-.week-title p {
-  margin-top: 0.25em;
-  color: var(--secondary);
-  font-size: clamp(15px, 2.15dvh, 30px);
-  font-weight: 550;
-}
-.week-switch {
-  margin-right: 1.2vw;
-  border-radius: 100px;
-  background: var(--highlight);
-  color: #6440a2;
-  font-size: clamp(16px, 2.1vmin, 30px);
-  font-weight: 750;
-}
-.week-bar :is(button, a) {
-  height: clamp(44px, 5.7vmin, 76px);
-  min-width: clamp(44px, 5.7vmin, 76px);
-  border-radius: 100px;
-}
-.week-switch button:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-.week-switch button:nth-child(2) {
-  padding: 0 0.65em;
-}
-.tool {
-  color: var(--secondary);
-  background: white;
-  border: 1px solid #ede9e6;
-}
-.week-bar :is(button, a):hover {
-  background: #e3d7f9;
-  color: var(--purple);
-}
-.kids-week .week-bar svg {
-  width: clamp(21px, 2.8vmin, 36px);
-  height: auto;
-}
 .days {
   flex: 1;
   display: grid;
@@ -175,13 +112,13 @@
   align-items: center;
   gap: 0.6dvh;
 }
-.picture {
+.activity :deep(.picture) {
   width: min(6.4vw, 9dvh);
   aspect-ratio: 1;
   font-size: min(5vw, 8dvh);
   margin-bottom: 0.45dvh;
 }
-.activity strong {
+.activity :deep(strong) {
   max-width: 100%;
   font-size: min(1.55vw, 2.4dvh, 34px);
   font-weight: 800;
@@ -192,26 +129,28 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.who {
+.activity :deep(.who) {
+  display: flex;
+  align-items: center;
   gap: 0.5em;
   color: var(--secondary);
   font-size: clamp(13px, min(1.35vw, 2.15dvh), 30px);
   font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
-.who :deep(.avatars) {
+.activity :deep(.avatars) {
   padding: 0;
   margin: 0;
 }
-.who :deep(.avatars > *),
-.kids-week .who svg {
+.activity :deep(.avatars > *),
+.activity :deep(.who svg) {
   width: 1.35em;
   height: 1.35em;
   font-size: inherit;
   margin: 0;
   border: none;
 }
-.kids-week .who svg {
+.activity :deep(.who svg) {
   padding: 0.08em;
 }
 .free {
@@ -222,7 +161,7 @@
   .activities:has(.activity:nth-child(4)) {
     gap: 2.5dvh;
     margin-top: 3dvh;
-    .picture {
+    .activity :deep(.picture) {
       width: 6.7dvh;
     }
   }
@@ -230,12 +169,6 @@
 @media (orientation: portrait), (max-width: 767px) {
   .kids-week {
     padding: 2.5dvh 2vw;
-  }
-  .week-bar {
-    margin-bottom: 2.5dvh;
-  }
-  .week-title p {
-    font-size: clamp(14px, 2vw, 24px);
   }
   .days {
     grid-template-columns: minmax(0, 1fr);
@@ -272,16 +205,16 @@
     text-align: left;
     padding-inline: 1.4vw;
   }
-  .picture {
+  .activity :deep(.picture) {
     width: 100%;
     margin: 0;
     grid-row: span 2;
   }
-  .activity strong {
+  .activity :deep(strong) {
     align-self: end;
     font-size: 2.15vw;
   }
-  .who {
+  .activity :deep(.who) {
     align-self: start;
     font-size: 1.9vw;
   }
@@ -290,25 +223,6 @@
   }
 }
 @media (max-width: 700px) {
-  .week-bar {
-    flex-wrap: wrap;
-    row-gap: 1.5dvh;
-  }
-  .kids-week .week-bar .sun {
-    width: 39px;
-    margin-right: 1vw;
-  }
-  .kids-week h1 {
-    font-size: clamp(21px, 6vw, 30px);
-  }
-  .week-title p {
-    font-size: 13px;
-  }
-  .week-switch {
-    order: 1;
-    flex: 1 0 100%;
-    justify-content: space-between;
-  }
   .day {
     grid-template-columns: 23% minmax(0, 1fr);
   }
@@ -325,12 +239,12 @@
     padding-inline: 1px;
     gap: 0.25dvh;
   }
-  .activity strong,
-  .who {
+  .activity :deep(strong),
+  .activity :deep(.who) {
     align-self: center;
     font-size: clamp(11px, 3vw, 15px);
   }
-  .picture {
+  .activity :deep(.picture) {
     width: min(10vw, 4.1dvh);
   }
 }

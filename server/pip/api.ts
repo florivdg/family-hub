@@ -102,6 +102,283 @@ export function importLegacyChat(database: Database, owner: string) {
   })();
 }
 
+type ChatDb = ReturnType<typeof drizzle> & { $client: Database };
+function recordTurn(
+  db: ChatDb,
+  owner: string,
+  input: v.InferOutput<typeof submit>,
+  existing: boolean,
+) {
+  const now = Date.now();
+  db.$client.transaction(() => {
+    if (existing)
+      db.update(threads)
+        .set({ updated: now })
+        .where(eq(threads.id, input.thread))
+        .run();
+    else
+      db.insert(threads)
+        .values({
+          id: input.thread,
+          owner,
+          title: input.message.replace(/\s+/g, " ").slice(0, 60),
+          created: now,
+          updated: now,
+        })
+        .run();
+    db.insert(turns)
+      .values({ ...input, owner })
+      .run();
+  })();
+}
+const page = (db: ChatDb, owner: string, thread: string, before?: number) =>
+  db
+    .select()
+    .from(turns)
+    .where(
+      and(
+        eq(turns.owner, owner),
+        eq(turns.thread, thread),
+        before ? lt(turns.seq, before) : undefined,
+      ),
+    )
+    .orderBy(desc(turns.seq))
+    .limit(PAGE + 1)
+    .all();
+const show = (row: typeof turns.$inferSelect) => [
+  { id: row.id + "-user", mine: true, body: row.message, status: "done" },
+  {
+    id: row.id,
+    mine: false,
+    body: row.body,
+    status: row.status,
+    files: row.files ?? [],
+    proposal: row.change
+      ? {
+          state: row.decision,
+          summary: row.change.summary,
+          resource: row.change.resource,
+          day: row.change.day,
+        }
+      : undefined,
+  },
+];
+
+async function complete(
+  db: ChatDb,
+  job: Job & { owner: string },
+  run: Respond,
+) {
+  const { owner } = job;
+  try {
+    const answer = await run(job);
+    db.$client.transaction(() => {
+      const files = answer.files?.map(({ name, bytes }) => {
+        const id = crypto.randomUUID();
+        db.insert(downloads)
+          .values({ id, owner, name, bytes: Buffer.from(bytes) })
+          .run();
+        return { url: "/api/pip/files/" + id, name, size: bytes.byteLength };
+      });
+      db.update(turns)
+        .set({
+          body: answer.body,
+          status: "done",
+          files,
+          change: answer.change,
+          decision: answer.change ? "pending" : null,
+        })
+        .where(and(eq(turns.id, job.id), eq(turns.owner, owner)))
+        .run();
+    })();
+  } catch {
+    db.update(turns)
+      .set({
+        body: "Pip konnte die Anfrage nicht abschließen. Bitte erneut versuchen.",
+        status: "error",
+      })
+      .where(and(eq(turns.id, job.id), eq(turns.owner, owner)))
+      .run();
+  }
+}
+
+function readThread(db: ChatDb, owner: string, id: string, url: URL) {
+  const found = db
+    .select()
+    .from(threads)
+    .where(and(eq(threads.id, id), eq(threads.owner, owner)))
+    .get();
+  // A thread that does not exist yet is an empty new chat. Another
+  // parent's thread looks exactly the same, so nothing leaks.
+  if (!found)
+    return Response.json({
+      id,
+      title: "",
+      messages: [],
+      more: false,
+      cursor: null,
+    });
+  const raw = url.searchParams.get("before");
+  const before = raw && /^\d{1,15}$/.test(raw) ? Number(raw) : undefined;
+  const rows = page(db, owner, found.id, before);
+  const more = rows.length > PAGE;
+  const shown = rows.slice(0, PAGE).reverse();
+  return Response.json({
+    id: found.id,
+    title: found.title,
+    messages: shown.flatMap(show),
+    more,
+    cursor: more ? shown[0].seq : null,
+  });
+}
+function download(db: ChatDb, owner: string, id: string) {
+  const found = db
+    .select()
+    .from(downloads)
+    .where(
+      and(
+        eq(downloads.id, id),
+        isNotNull(downloads.owner),
+        eq(downloads.owner, owner),
+      ),
+    )
+    .get();
+  if (!found) return error(404, "Datei nicht gefunden.");
+  return new Response(new Uint8Array(found.bytes), {
+    headers: {
+      "Content-Type": "application/octet-stream",
+      "Content-Disposition":
+        'attachment; filename="' + found.name.replace(/[^\w.-]/g, "_") + '"',
+      "X-Content-Type-Options": "nosniff",
+      "Cache-Control": "private, no-store",
+    },
+  });
+}
+function read(db: ChatDb, enabled: boolean, owner: string, url: URL) {
+  const { pathname } = url;
+  if (pathname === "/api/pip") {
+    const list = db
+      .select({
+        id: threads.id,
+        title: threads.title,
+        updated: threads.updated,
+      })
+      .from(threads)
+      .where(eq(threads.owner, owner))
+      .orderBy(desc(threads.updated))
+      .all();
+    return Response.json({ enabled, threads: list });
+  }
+  const thread = /^\/api\/pip\/threads\/([0-9a-f-]{36})$/.exec(pathname);
+  if (thread) return readThread(db, owner, thread[1], url);
+  const file = /^\/api\/pip\/files\/([a-f0-9-]+)$/.exec(pathname);
+  if (file) return download(db, owner, file[1]);
+  return error(405, "Nicht unterstützt.");
+}
+function duplicateSubmission(
+  db: ChatDb,
+  owner: string,
+  input: v.InferOutput<typeof submit>,
+) {
+  const duplicate = db.select().from(turns).where(eq(turns.id, input.id)).get();
+  if (duplicate)
+    return duplicate.owner === owner &&
+      duplicate.thread === input.thread &&
+      duplicate.message === input.message &&
+      duplicate.day === input.day
+      ? accepted()
+      : error(409, "Anfrage bereits vergeben.");
+}
+function send(
+  db: ChatDb,
+  respond: Respond | undefined,
+  owner: string,
+  body: unknown,
+) {
+  if (!respond) return error(503, "Für Pip fehlt der API-Schlüssel.");
+  const parsed = v.safeParse(submit, body);
+  if (!parsed.success) return error(400, "Bitte Nachricht und Datum prüfen.");
+  const input = parsed.output;
+  const duplicate = duplicateSubmission(db, owner, input);
+  if (duplicate) return duplicate;
+  const existing = db
+    .select()
+    .from(threads)
+    .where(eq(threads.id, input.thread))
+    .get();
+  if (existing && existing.owner !== owner) return notFound();
+  if (
+    db
+      .select({ seq: turns.seq })
+      .from(turns)
+      .where(and(eq(turns.owner, owner), eq(turns.status, "pending")))
+      .get()
+  )
+    return error(409, "Pip bearbeitet gerade eine Anfrage.");
+  const history = JSON.stringify(
+    page(db, owner, input.thread)
+      .slice(0, 6)
+      .reverse()
+      .map((t) => ({
+        user: t.message,
+        answer: t.body.slice(0, 1200),
+        proposal: t.change?.summary,
+        state: t.decision,
+      })),
+  );
+  recordTurn(db, owner, input, !!existing);
+  void complete(
+    db,
+    {
+      id: input.id,
+      day: input.day,
+      message: input.message,
+      history,
+      owner,
+    },
+    respond,
+  );
+  return accepted();
+}
+async function decide(
+  db: ChatDb,
+  services: Services,
+  owner: string,
+  id: string,
+  body: unknown,
+) {
+  const parsed = v.safeParse(v.object({ confirm: v.boolean() }), body);
+  if (!parsed.success) return error(400, "Ungültige Entscheidung.");
+  const confirm = parsed.output.confirm;
+  // Claim exactly once, before awaiting Google. Never accept edits from the
+  // client here, and only for the parent who asked.
+  const row = db
+    .update(turns)
+    .set({ decision: confirm ? "applying" : "cancelled" })
+    .where(
+      and(
+        eq(turns.id, id),
+        eq(turns.owner, owner),
+        eq(turns.decision, "pending"),
+      ),
+    )
+    .returning()
+    .get();
+  if (!row?.change) return error(409, "Dieser Vorschlag ist nicht mehr offen.");
+  if (confirm) {
+    const ok = await apply(services, row.change).catch(() => false);
+    db.update(turns)
+      .set({ decision: ok ? "confirmed" : "failed" })
+      .where(eq(turns.id, row.id))
+      .run();
+    if (!ok)
+      return error(
+        409,
+        "Bitte zuerst den aktuellen Stand prüfen. Die Änderung konnte nicht bestätigt werden.",
+      );
+  }
+  return Response.json({ ok: true });
+}
 export function pipApi(
   database: Database,
   services: Services,
@@ -122,261 +399,19 @@ export function pipApi(
     .where(eq(turns.decision, "applying"))
     .run();
 
-  const page = (owner: string, thread: string, before?: number) =>
-    db
-      .select()
-      .from(turns)
-      .where(
-        and(
-          eq(turns.owner, owner),
-          eq(turns.thread, thread),
-          before ? lt(turns.seq, before) : undefined,
-        ),
-      )
-      .orderBy(desc(turns.seq))
-      .limit(PAGE + 1)
-      .all();
-  const show = (row: typeof turns.$inferSelect) => [
-    { id: row.id + "-user", mine: true, body: row.message, status: "done" },
-    {
-      id: row.id,
-      mine: false,
-      body: row.body,
-      status: row.status,
-      files: row.files ?? [],
-      proposal: row.change
-        ? {
-            state: row.decision,
-            summary: row.change.summary,
-            resource: row.change.resource,
-            day: row.change.day,
-          }
-        : undefined,
-    },
-  ];
-
-  async function complete(job: Job, owner: string, run: Respond) {
-    try {
-      const answer = await run(job);
-      database.transaction(() => {
-        const files = answer.files?.map(({ name, bytes }) => {
-          const id = crypto.randomUUID();
-          db.insert(downloads)
-            .values({ id, owner, name, bytes: Buffer.from(bytes) })
-            .run();
-          return { url: "/api/pip/files/" + id, name, size: bytes.byteLength };
-        });
-        db.update(turns)
-          .set({
-            body: answer.body,
-            status: "done",
-            files,
-            change: answer.change,
-            decision: answer.change ? "pending" : null,
-          })
-          .where(and(eq(turns.id, job.id), eq(turns.owner, owner)))
-          .run();
-      })();
-    } catch {
-      db.update(turns)
-        .set({
-          body: "Pip konnte die Anfrage nicht abschließen. Bitte erneut versuchen.",
-          status: "error",
-        })
-        .where(and(eq(turns.id, job.id), eq(turns.owner, owner)))
-        .run();
-    }
-  }
-
-  return async (request: Request, userId: string): Promise<Response> => {
-    if (typeof userId !== "string" || !userId)
+  return async (request: Request, owner: string): Promise<Response> => {
+    if (typeof owner !== "string" || !owner)
       return error(401, "Bitte anmelden.");
-    const owner = userId;
     const url = new URL(request.url);
     const { pathname } = url;
-    if (request.method === "GET" && pathname === "/api/pip") {
-      const list = db
-        .select({
-          id: threads.id,
-          title: threads.title,
-          updated: threads.updated,
-        })
-        .from(threads)
-        .where(eq(threads.owner, owner))
-        .orderBy(desc(threads.updated))
-        .all();
-      return Response.json({ enabled: !!respond, threads: list });
-    }
-    const thread = /^\/api\/pip\/threads\/([0-9a-f-]{36})$/.exec(pathname);
-    if (request.method === "GET" && thread) {
-      const found = db
-        .select()
-        .from(threads)
-        .where(and(eq(threads.id, thread[1]), eq(threads.owner, owner)))
-        .get();
-      // A thread that does not exist yet is an empty new chat. Another
-      // parent's thread looks exactly the same, so nothing leaks.
-      if (!found)
-        return Response.json({
-          id: thread[1],
-          title: "",
-          messages: [],
-          more: false,
-          cursor: null,
-        });
-      const raw = url.searchParams.get("before");
-      const before = raw && /^\d{1,15}$/.test(raw) ? Number(raw) : undefined;
-      const rows = page(owner, found.id, before);
-      const more = rows.length > PAGE;
-      const shown = rows.slice(0, PAGE).reverse();
-      return Response.json({
-        id: found.id,
-        title: found.title,
-        messages: shown.flatMap(show),
-        more,
-        cursor: more ? shown[0].seq : null,
-      });
-    }
-    const file = /^\/api\/pip\/files\/([a-f0-9-]+)$/.exec(pathname);
-    if (request.method === "GET" && file) {
-      const found = db
-        .select()
-        .from(downloads)
-        .where(
-          and(
-            eq(downloads.id, file[1]),
-            isNotNull(downloads.owner),
-            eq(downloads.owner, owner),
-          ),
-        )
-        .get();
-      if (!found) return error(404, "Datei nicht gefunden.");
-      return new Response(new Uint8Array(found.bytes), {
-        headers: {
-          "Content-Type": "application/octet-stream",
-          "Content-Disposition":
-            'attachment; filename="' +
-            found.name.replace(/[^\w.-]/g, "_") +
-            '"',
-          "X-Content-Type-Options": "nosniff",
-          "Cache-Control": "private, no-store",
-        },
-      });
-    }
+    if (request.method === "GET") return read(db, !!respond, owner, url);
     if (request.method !== "POST") return error(405, "Nicht unterstützt.");
     if (request.headers.get("x-kinly") !== "pip")
       return error(403, "Ungültige Anfrage.");
     const body = await request.json().catch(() => null);
-    if (pathname === "/api/pip") {
-      if (!respond) return error(503, "Für Pip fehlt der API-Schlüssel.");
-      const parsed = v.safeParse(submit, body);
-      if (!parsed.success)
-        return error(400, "Bitte Nachricht und Datum prüfen.");
-      const input = parsed.output;
-      const duplicate = db
-        .select()
-        .from(turns)
-        .where(eq(turns.id, input.id))
-        .get();
-      if (duplicate)
-        return duplicate.owner === owner &&
-          duplicate.thread === input.thread &&
-          duplicate.message === input.message &&
-          duplicate.day === input.day
-          ? accepted()
-          : error(409, "Anfrage bereits vergeben.");
-      const existing = db
-        .select()
-        .from(threads)
-        .where(eq(threads.id, input.thread))
-        .get();
-      if (existing && existing.owner !== owner) return notFound();
-      if (
-        db
-          .select({ seq: turns.seq })
-          .from(turns)
-          .where(and(eq(turns.owner, owner), eq(turns.status, "pending")))
-          .get()
-      )
-        return error(409, "Pip bearbeitet gerade eine Anfrage.");
-      const history = JSON.stringify(
-        page(owner, input.thread)
-          .slice(0, 6)
-          .reverse()
-          .map((t) => ({
-            user: t.message,
-            answer: t.body.slice(0, 1200),
-            proposal: t.change?.summary,
-            state: t.decision,
-          })),
-      );
-      const now = Date.now();
-      database.transaction(() => {
-        if (existing)
-          db.update(threads)
-            .set({ updated: now })
-            .where(eq(threads.id, input.thread))
-            .run();
-        else
-          db.insert(threads)
-            .values({
-              id: input.thread,
-              owner,
-              title: input.message.replace(/\s+/g, " ").slice(0, 60),
-              created: now,
-              updated: now,
-            })
-            .run();
-        db.insert(turns)
-          .values({ ...input, owner })
-          .run();
-      })();
-      void complete(
-        {
-          id: input.id,
-          day: input.day,
-          message: input.message,
-          history,
-          owner,
-        },
-        owner,
-        respond,
-      );
-      return accepted();
-    }
+    if (pathname === "/api/pip") return send(db, respond, owner, body);
     const decision = /^\/api\/pip\/([a-f0-9-]+)\/decision$/.exec(pathname);
     if (!decision) return notFound();
-    const parsed = v.safeParse(v.object({ confirm: v.boolean() }), body);
-    if (!parsed.success) return error(400, "Ungültige Entscheidung.");
-    const confirm = parsed.output.confirm;
-    // Claim exactly once, before awaiting Google. Never accept edits from the
-    // client here, and only for the parent who asked.
-    const row = db
-      .update(turns)
-      .set({ decision: confirm ? "applying" : "cancelled" })
-      .where(
-        and(
-          eq(turns.id, decision[1]),
-          eq(turns.owner, owner),
-          eq(turns.decision, "pending"),
-        ),
-      )
-      .returning()
-      .get();
-    if (!row?.change)
-      return error(409, "Dieser Vorschlag ist nicht mehr offen.");
-    if (confirm) {
-      const ok = await apply(services, row.change).catch(() => false);
-      db.update(turns)
-        .set({ decision: ok ? "confirmed" : "failed" })
-        .where(eq(turns.id, row.id))
-        .run();
-      if (!ok)
-        return error(
-          409,
-          "Bitte zuerst den aktuellen Stand prüfen. Die Änderung konnte nicht bestätigt werden.",
-        );
-    }
-    return Response.json({ ok: true });
+    return decide(db, services, owner, decision[1], body);
   };
 }

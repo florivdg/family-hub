@@ -1,3 +1,4 @@
+import { sectionFor } from "./navigation";
 import { createRouter, createWebHistory } from "vue-router";
 import HomeView from "@/views/HomeView.vue";
 import ItemChecklist from "@/components/items/ItemChecklist.vue";
@@ -36,12 +37,7 @@ const router = createRouter({
     { path: "/:pathMatch(.*)*", redirect: "/" },
   ],
   scrollBehavior(to, from, saved) {
-    return (
-      saved ??
-      ((to.meta.section ?? to.name) !== (from.meta.section ?? from.name)
-        ? { top: 0 }
-        : false)
-    );
+    return saved ?? (sectionFor(to) !== sectionFor(from) ? { top: 0 } : false);
   },
 });
 router.afterEach((to, from, failure) => {

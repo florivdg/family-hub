@@ -1,3 +1,4 @@
+export const sectionFor = (route) => route.meta.section ?? route.name;
 export function detail(item) {
   return item.day
     ? { path: `/kalender/termin/${item.id}`, query: { datum: item.day } }

@@ -15,33 +15,31 @@ import { notify } from "@/stores/ui";
 
 const POLL = 1500;
 
-// Each parent has private Pip threads. Every cache key carries the parent id
-// so nothing cached for one account is ever shown to another.
-export function usePip() {
-  if (!pipLive)
-    return {
-      live: false,
-      enabled: computed(() => true),
-      messages: demoMessages,
-      threads: computed(() => []),
-      thread: computed(() => null),
-      loading: computed(() => false),
-      error: computed(() => null),
-      thinking: computed(() => false),
-      sending: computed(() => false),
-      more: computed(() => false),
-      loadingOlder: computed(() => false),
-      send: (q, day) => (demoSend(q, day), true),
-      decide: async () => false,
-      deciding: computed(() => false),
-      retry: () => {},
-      newChat: () => {
-        demoMessages.value = [];
-      },
-      open: () => {},
-      loadOlder: async () => {},
-    };
-
+function demoChat() {
+  return {
+    live: false,
+    enabled: computed(() => true),
+    messages: demoMessages,
+    threads: computed(() => []),
+    thread: computed(() => null),
+    loading: computed(() => false),
+    error: computed(() => null),
+    thinking: computed(() => false),
+    sending: computed(() => false),
+    more: computed(() => false),
+    loadingOlder: computed(() => false),
+    send: (q, day) => (demoSend(q, day), true),
+    decide: async () => false,
+    deciding: computed(() => false),
+    retry: () => {},
+    newChat: () => {
+      demoMessages.value = [];
+    },
+    open: () => {},
+    loadOlder: async () => {},
+  };
+}
+function useThreads() {
   const cache = useQueryCache();
   const parent = computed(() => currentParent.value?.id ?? null);
   const thread = computed(() =>
@@ -64,42 +62,81 @@ export function usePip() {
     staleTime: 5000,
   });
 
+  const latest = computed(() =>
+    query.data.value?.id === thread.value ? query.data.value : null,
+  );
+  return { cache, parent, thread, listKey, threadKey, list, query, latest };
+}
+// As new turns arrive, the last-50 response drops the earliest turns.
+// Keep the boundary continuous when older pages are already open.
+function keepDisplaced(older, page, previous) {
+  if (
+    !page ||
+    previous?.id !== page.id ||
+    older.thread !== page.id ||
+    !page.messages.length
+  )
+    return;
+  const displaced = previous.messages.findIndex(
+    (m) => m.id === page.messages[0].id,
+  );
+  if (displaced > 0)
+    older.messages.push(...previous.messages.slice(0, displaced));
+}
+function useHistory({ thread, latest }) {
   // Older pages of the open thread, loaded on demand.
   const older = ref({ thread: null, messages: [], more: null, cursor: null });
   const loadingOlder = ref(false);
   watch(thread, () => {
     older.value = { thread: null, messages: [], more: null, cursor: null };
   });
-  const latest = computed(() =>
-    query.data.value?.id === thread.value ? query.data.value : null,
-  );
-  // As new turns arrive, the last-50 response drops the earliest turns.
-  // Keep the boundary continuous when older pages are already open.
-  watch(latest, (page, previous) => {
-    if (
-      !page ||
-      previous?.id !== page.id ||
-      older.value.thread !== page.id ||
-      !page.messages.length
-    )
-      return;
-    const displaced = previous.messages.findIndex(
-      (m) => m.id === page.messages[0].id,
-    );
-    if (displaced > 0)
-      older.value.messages.push(...previous.messages.slice(0, displaced));
-  });
+  watch(latest, (page, previous) => keepDisplaced(older.value, page, previous));
   const messages = computed(() => [
     ...(older.value.thread === thread.value ? older.value.messages : []),
     ...(latest.value?.messages ?? []),
   ]);
+  const olderCursor = computed(() =>
+    older.value.thread === thread.value
+      ? older.value.cursor
+      : latest.value?.cursor,
+  );
   const more = computed(() =>
     older.value.thread === thread.value && older.value.more !== null
       ? older.value.more
       : !!latest.value?.more,
   );
-  const thinking = computed(() => busy(latest.value?.messages ?? []));
-
+  return {
+    messages,
+    more,
+    loadingOlder,
+    async loadOlder() {
+      const id = thread.value;
+      const cursor = olderCursor.value;
+      if (!id || !more.value || cursor == null || loadingOlder.value) return;
+      loadingOlder.value = true;
+      try {
+        const page = await pipRequest(
+          "/threads/" + encodeURIComponent(id) + "?before=" + cursor,
+        );
+        if (thread.value !== id) return;
+        older.value = {
+          thread: id,
+          messages: [
+            ...page.messages,
+            ...(older.value.thread === id ? older.value.messages : []),
+          ],
+          more: page.more,
+          cursor: page.cursor,
+        };
+      } catch (error) {
+        notify(error.message);
+      } finally {
+        loadingOlder.value = false;
+      }
+    },
+  };
+}
+function usePolling({ thread, query, cache, listKey }, thinking) {
   let timer;
   let disposed = false;
   const stop = () => clearTimeout(timer);
@@ -128,8 +165,9 @@ export function usePip() {
     disposed = true;
     stop();
   });
-
-  const write = useMutation({
+}
+function useSend({ cache, threadKey, listKey }) {
+  return useMutation({
     mutation: ({ message, day, id, thread }) =>
       pipRequest("", {
         method: "POST",
@@ -165,8 +203,23 @@ export function usePip() {
       cache.invalidateQueries({ key: listKey() });
     },
   });
+}
+function useDecision({ cache, threadKey }, messages) {
+  // Once Pip has finished applying a change, refresh the calendar again so
+  // the new state is visible without a reload.
+  watch(
+    () =>
+      messages.value
+        .filter((m) => m.proposal?.state === "confirmed")
+        .map((m) => m.id)
+        .join(),
+    (now, before) => {
+      if (before !== undefined && now !== before)
+        cache.invalidateQueries({ key: ["events"] });
+    },
+  );
 
-  const decision = useMutation({
+  return useMutation({
     mutation: ({ id, confirm }) =>
       pipRequest("/" + encodeURIComponent(id) + "/decision", {
         method: "POST",
@@ -206,21 +259,8 @@ export function usePip() {
       if (context?.key) cache.invalidateQueries({ key: context.key });
     },
   });
-
-  // Once Pip has finished applying a change, refresh the calendar again so
-  // the new state is visible without a reload.
-  watch(
-    () =>
-      messages.value
-        .filter((m) => m.proposal?.state === "confirmed")
-        .map((m) => m.id)
-        .join(),
-    (now, before) => {
-      if (before !== undefined && now !== before)
-        cache.invalidateQueries({ key: ["events"] });
-    },
-  );
-
+}
+function chatActions({ parent, thread, list }, thinking, write, decision) {
   function select(id) {
     if (!parent.value || write.isLoading.value) return false;
     activeThread(parent.value).value = id;
@@ -228,19 +268,6 @@ export function usePip() {
   }
 
   return {
-    live: true,
-    enabled: computed(() => !!parent.value && !!list.data.value?.enabled),
-    threads: computed(() => list.data.value?.threads ?? []),
-    thread,
-    messages,
-    loading: computed(
-      () => !!thread.value && !!parent.value && query.isPending.value,
-    ),
-    error: computed(() => query.error.value ?? list.error.value),
-    thinking,
-    sending: computed(() => write.isLoading.value),
-    more,
-    loadingOlder: computed(() => loadingOlder.value),
     send(q, day) {
       const message = q.trim();
       if (!parent.value || !thread.value) return false;
@@ -265,10 +292,6 @@ export function usePip() {
       }
     },
     deciding: computed(() => decision.isLoading.value),
-    retry: () => {
-      list.refetch();
-      if (thread.value) query.refetch();
-    },
     newChat() {
       if (!parent.value || write.isLoading.value) return false;
       newThread(parent.value);
@@ -276,33 +299,35 @@ export function usePip() {
       return true;
     },
     open: select,
-    async loadOlder() {
-      const id = thread.value;
-      const cursor =
-        older.value.thread === id && older.value.cursor !== null
-          ? older.value.cursor
-          : latest.value?.cursor;
-      if (!id || !more.value || cursor == null || loadingOlder.value) return;
-      loadingOlder.value = true;
-      try {
-        const page = await pipRequest(
-          "/threads/" + encodeURIComponent(id) + "?before=" + cursor,
-        );
-        if (thread.value !== id) return;
-        older.value = {
-          thread: id,
-          messages: [
-            ...page.messages,
-            ...(older.value.thread === id ? older.value.messages : []),
-          ],
-          more: page.more,
-          cursor: page.cursor,
-        };
-      } catch (error) {
-        notify(error.message);
-      } finally {
-        loadingOlder.value = false;
-      }
+  };
+}
+// Each parent has private Pip threads. Every cache key carries the parent id
+// so nothing cached for one account is ever shown to another.
+export function usePip() {
+  if (!pipLive) return demoChat();
+  const scope = useThreads();
+  const { parent, thread, list, query, latest } = scope;
+  const history = useHistory(scope);
+  const thinking = computed(() => busy(latest.value?.messages ?? []));
+  usePolling(scope, thinking);
+  const write = useSend(scope);
+  const decision = useDecision(scope, history.messages);
+  return {
+    live: true,
+    enabled: computed(() => !!parent.value && !!list.data.value?.enabled),
+    threads: computed(() => list.data.value?.threads ?? []),
+    thread,
+    ...history,
+    loading: computed(
+      () => !!thread.value && !!parent.value && query.isPending.value,
+    ),
+    error: computed(() => query.error.value ?? list.error.value),
+    thinking,
+    sending: computed(() => write.isLoading.value),
+    retry: () => {
+      list.refetch();
+      if (thread.value) query.refetch();
     },
+    ...chatActions(scope, thinking, write, decision),
   };
 }

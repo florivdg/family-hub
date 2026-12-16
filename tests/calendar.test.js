@@ -4,8 +4,7 @@ import { createPinia } from "pinia";
 import { PiniaColada } from "@pinia/colada";
 import { createRouter, createMemoryHistory } from "vue-router";
 
-test("Google mode reads fresh events, keeps local tasks and invalidates after writes", async () => {
-  const original = globalThis.fetch;
+function mockBrowser() {
   const stored = new Map();
   globalThis.document = {
     documentElement: { dataset: { calendar: "google" } },
@@ -16,10 +15,12 @@ test("Google mode reads fresh events, keeps local tasks and invalidates after wr
     getItem: (key) => stored.get(key) ?? null,
     setItem: (key, value) => stored.set(key, value),
   };
+  return stored;
+}
+async function calendarHarness() {
   const { useGoogleCalendar, useEventWrite, kidsWeek } =
     await import("@/composables/useGoogleCalendar");
-  const { schedule, tasks, addItem } = await import("@/stores/items");
-  const { today } = await import("@/utils/dates");
+
   const { useHousehold } = await import("@/composables/useHousehold");
   const { householdApi } = await import("../server/household.ts");
   const { Database } = await import("bun:sqlite");
@@ -62,9 +63,28 @@ test("Google mode reads fresh events, keeps local tasks and invalidates after wr
       return () => null;
     },
   });
+  app.use(createPinia()).use(PiniaColada).use(router).mount({});
+  return {
+    actions,
+    calls,
+    router,
+    kidsWeek,
+    household,
+    close() {
+      app.unmount();
+      db.close();
+    },
+  };
+}
+test("Google mode reads fresh events, syncs shared tasks and invalidates after writes", async () => {
+  const original = globalThis.fetch;
+  const stored = mockBrowser();
+  const { schedule, tasks, addItem } = await import("@/stores/items");
+  const { today } = await import("@/utils/dates");
+  const { actions, calls, router, kidsWeek, household, close } =
+    await calendarHarness();
   const flush = () => Bun.sleep(10);
   try {
-    app.use(createPinia()).use(PiniaColada).use(router).mount({});
     await flush();
     expect(calls[0][1]).toBe("/api/events?day=" + today.slice(0, 7) + "-01");
     expect(schedule(today)).toEqual([]);
@@ -101,10 +121,47 @@ test("Google mode reads fresh events, keeps local tasks and invalidates after wr
     await flush();
     expect(calls.at(-1)[1]).toBe("/api/events?day=2035-09-01");
   } finally {
-    app.unmount();
-    db.close();
+    close();
     globalThis.fetch = original;
     delete globalThis.document;
     delete globalThis.localStorage;
+  }
+});
+
+test("the wall sends only a bearer token, ignores stale replies and clears events on revocation", async () => {
+  const original = globalThis.fetch;
+  const { ref, effectScope, nextTick } = await import("vue");
+  const { useWallWeek } = await import("@/composables/useWallWeek");
+  const { googleEvents } = await import("@/stores/items");
+  const scope = effectScope();
+  const offset = ref(0),
+    today = ref("2026-03-26");
+  const calls = [];
+  globalThis.fetch = (url, options) =>
+    new Promise((resolve) => calls.push({ url, options, resolve }));
+  try {
+    const wall = scope.run(() => useWallWeek("sample", today, offset));
+    expect(calls[0].options.credentials).toBe("omit");
+    expect(calls[0].options.headers.Authorization).toBe("Bearer sample");
+    offset.value = 1;
+    await nextTick();
+    expect(calls[1].url).toBe("/api/wall/week?offset=1");
+    calls[1].resolve(
+      Response.json({ today: today.value, events: [{ title: "Next" }] }),
+    );
+    await Bun.sleep(1);
+    calls[0].resolve(
+      Response.json({ today: today.value, events: [{ title: "Old" }] }),
+    );
+    await Bun.sleep(1);
+    expect(googleEvents.value[0].title).toBe("Next");
+    const refresh = wall.loadWall();
+    calls[2].resolve(new Response(null, { status: 401 }));
+    await refresh;
+    expect(googleEvents.value).toEqual([]);
+    expect(wall.wallError.value).toContain("gesperrt");
+  } finally {
+    scope.stop();
+    globalThis.fetch = original;
   }
 });

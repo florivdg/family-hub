@@ -1,5 +1,7 @@
 <script setup>
-import { currentParent, logout } from "@/stores/session";
+import KinlyLogo from "@/components/layout/KinlyLogo.vue";
+import { currentParent } from "@/stores/session";
+import { logout } from "@/auth";
 import { ref } from "vue";
 import {
   House,
@@ -30,28 +32,7 @@ const unread = ref(true);
 </script>
 <template>
   <header>
-    <RouterLink class="brand" to="/">
-      <svg viewBox="0 0 40 40" width="38">
-        <g fill="#b89bff">
-          <ellipse
-            v-for="i in 7"
-            :key="i"
-            cx="20"
-            cy="12"
-            rx="8"
-            ry="11"
-            :transform="`rotate(${(i * 360) / 7} 20 20)`"
-          />
-        </g>
-        <path
-          d="M14 17v2m12-2v2m-10 5q4 5 8 0"
-          fill="none"
-          stroke="#2a1944"
-          stroke-width="2.6"
-          stroke-linecap="round"
-        /></svg
-      >kinly
-    </RouterLink>
+    <RouterLink class="brand" to="/"> <KinlyLogo />kinly </RouterLink>
     <nav>
       <RouterLink
         v-for="(icon, name) in navigation"

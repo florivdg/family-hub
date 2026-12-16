@@ -4,26 +4,26 @@ import { PiniaColada } from "@pinia/colada";
 import "@fontsource-variable/dm-sans";
 import "@fontsource-variable/manrope";
 import "@/assets/styles/main.css";
-import { currentParent, AUTH_CHANGE_KEY } from "@/stores/session";
+import {
+  currentParent,
+  AUTH_CHANGE_KEY,
+  identity,
+  checkSession,
+} from "@/stores/session";
 
 function reload() {
   document.getElementById("root").replaceChildren();
   location.reload();
 }
 
-async function identity() {
-  const response = await fetch("/api/me", { cache: "no-store" });
-  if (response.status === 401 || response.status === 403) return null;
-  if (!response.ok) throw new Error();
-  return response.json();
+function wallToken({ pathname, hash }) {
+  return pathname === "/kinder"
+    ? new URLSearchParams(hash.slice(1)).get("token")
+    : null;
 }
-
 async function start() {
   if (document.documentElement.dataset.calendar) {
-    const token =
-      location.pathname === "/kinder"
-        ? new URLSearchParams(location.hash.slice(1)).get("token")
-        : null;
+    const token = wallToken(location);
     window.addEventListener("hashchange", () => {
       if (token !== null || location.pathname === "/kinder") reload();
     });
@@ -45,15 +45,8 @@ async function start() {
       createApp(Login).mount("#root");
       return;
     }
-    const check = async () => {
-      if (document.hidden) return;
-      try {
-        const user = await identity();
-        if (!user || user.id !== currentParent.value?.id) reload();
-      } catch {
-        /* Try again after reconnecting. */
-      }
-    };
+    const parentId = currentParent.value.id;
+    const check = () => checkSession(parentId, reload);
     document.addEventListener("visibilitychange", check);
     setInterval(check, 60000);
   }

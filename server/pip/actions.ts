@@ -1,7 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import * as v from "valibot";
 
-export type Handler = (request: Request) => Promise<Response>;
+type Handler = (request: Request) => Promise<Response>;
 export type Services = { calendar: Handler; household: Handler };
 
 type Event = {
@@ -120,6 +120,41 @@ const describe = (e: Omit<Event, "id" | "etag">, family: string[]) =>
   " · " +
   member(family, e.person);
 
+function eventDuration(
+  event: Pick<Event, "allDay" | "duration">,
+  previous?: Event,
+  requested?: number,
+) {
+  if (event.allDay && !previous?.allDay) return 1440;
+  if (!event.allDay && previous?.allDay && !requested) return 60;
+  return event.duration;
+}
+
+function eventBody(
+  fields: Omit<v.InferOutput<typeof eventSchema>, "action" | "id">,
+  previous?: Event,
+) {
+  const event = {
+    person: -1,
+    emoji: "📅",
+    notes: "",
+    allDay: false,
+    duration: 60,
+    ...previous,
+    ...fields,
+  };
+  if (!event.title || !event.day || (!event.time && !event.allDay))
+    throw new Error("Titel, Tag und Uhrzeit erfragen");
+  Temporal.PlainDate.from(event.day);
+  return {
+    ...event,
+    duration: eventDuration(event, previous, fields.duration),
+    title: event.title,
+    day: event.day,
+    time: event.time ?? "00:00",
+  };
+}
+
 export function planEvent(
   input: v.InferOutput<typeof eventSchema>,
   seen: Map<string, Event>,
@@ -141,26 +176,7 @@ export function planEvent(
       day: previous.day,
       summary: "Termin löschen · " + describe(previous, family),
     };
-  const event = {
-    person: -1,
-    emoji: "📅",
-    notes: "",
-    allDay: false,
-    duration: 60,
-    ...previous,
-    ...fields,
-  };
-  if (!event.title || !event.day || (!event.time && !event.allDay))
-    throw new Error("Titel, Tag und Uhrzeit erfragen");
-  Temporal.PlainDate.from(event.day);
-  const body = {
-    ...event,
-    title: event.title,
-    day: event.day,
-    time: event.time ?? "00:00",
-  };
-  if (body.allDay && !previous?.allDay) body.duration = 1440;
-  if (!body.allDay && previous?.allDay && !fields.duration) body.duration = 60;
+  const body = eventBody(fields, previous);
   const summary = previous
     ? "Termin ändern · " + describe(previous, family) + " → "
     : "Termin erstellen · ";

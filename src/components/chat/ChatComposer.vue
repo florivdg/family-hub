@@ -40,9 +40,10 @@ function voice() {
   mic.start();
   listening.value = true;
 }
+const fromHome = computed(() => route.name === "Start" && !route.query.pip);
 function submit() {
   if (text.value.trim() && !locked.value) pip.send(text.value, day.value);
-  if (route.name === "Start" && !route.query.pip) openChat(router);
+  if (fromHome.value) openChat(router);
 }
 </script>
 <template>

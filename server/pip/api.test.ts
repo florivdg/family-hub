@@ -135,7 +135,8 @@ test("restart marks interrupted work as failed without replay", async () => {
   db.close();
 });
 
-test("threads, decisions, files and legacy rows stay private per parent", async () => {
+const json = async (r: Promise<Response>) => (await r).json() as any;
+test("legacy messages and downloads stay private until assigned once", async () => {
   const { db, services } = setup();
   // Pre-account schema with one legacy turn and file.
   db.exec(`CREATE TABLE pip_turns (
@@ -144,22 +145,9 @@ test("threads, decisions, files and legacy rows stay private per parent", async 
     CREATE TABLE pip_files (id TEXT PRIMARY KEY, name TEXT NOT NULL,bytes BLOB NOT NULL);
     INSERT INTO pip_turns (id, message, day, body, status) VALUES ('legacy', 'Alt', '${day}', 'Alt', 'done');
     INSERT INTO pip_files (id, name, bytes) VALUES ('00000000-0000-0000-0000-000000000000', 'a.pdf', x'00');`);
-  const jobs: any[] = [];
-  const change = planTask(
-    { title: "Privat", action: "create" },
-    await home(services),
-  );
-  const raw = pipApi(db, services, async (job) => {
-    jobs.push(job);
-    return {
-      body: "OK " + job.message,
-      change,
-      files: [{ name: "Pip.pdf", bytes: new Uint8Array([1]) }],
-    };
-  });
-  const a = as(raw, A);
-  const b = as(raw, B);
-  const json = async (r: Promise<Response>) => (await r).json() as any;
+  const raw = pipApi(db, services);
+  const a = as(raw, A),
+    b = as(raw, B);
   expect((await raw(request(""), "")).status).toBe(401);
   // Legacy data is preserved but nobody sees it.
   expect((await json(a(request("")))).threads).toEqual([]);
@@ -180,6 +168,41 @@ test("threads, decisions, files and legacy rows stay private per parent", async 
       { url: "/api/pip/files/00000000-0000-0000-0000-000000000000" },
     ]),
   ]);
+  expect(importLegacyChat(db, A)).toBe(1);
+  expect(importLegacyChat(db, B)).toBe(0);
+  const old = (await json(a(request("")))).threads.find(
+    (t: { title: string }) => t.title === "Bisheriger Chat",
+  );
+  expect((await json(a(request("/threads/" + old.id)))).messages).toHaveLength(
+    2,
+  );
+  expect((await json(b(request("/threads/" + old.id)))).messages).toHaveLength(
+    0,
+  );
+  const legacyFile =
+    "http://kinly/api/pip/files/00000000-0000-0000-0000-000000000000";
+  expect((await a(new Request(legacyFile))).status).toBe(200);
+  expect((await b(new Request(legacyFile))).status).toBe(404);
+  db.close();
+});
+
+test("threads, decisions and downloads stay private per parent", async () => {
+  const { db, services } = setup();
+  const jobs: any[] = [];
+  const change = planTask(
+    { title: "Privat", action: "create" },
+    await home(services),
+  );
+  const raw = pipApi(db, services, async (job) => {
+    jobs.push(job);
+    return {
+      body: "OK " + job.message,
+      change,
+      files: [{ name: "Pip.pdf", bytes: new Uint8Array([1]) }],
+    };
+  });
+  const a = as(raw, A);
+  const b = as(raw, B);
   // Two threads for A with history kept separately.
   const t1 = crypto.randomUUID();
   const t2 = crypto.randomUUID();
@@ -213,24 +236,8 @@ test("threads, decisions, files and legacy rows stay private per parent", async 
   expect(
     (await a(request("/" + first.id + "/decision", { confirm: true }))).status,
   ).toBe(200);
-  expect(importLegacyChat(db, A)).toBe(1);
-  expect(importLegacyChat(db, B)).toBe(0);
-  const old = (await json(a(request("")))).threads.find(
-    (t: { title: string }) => t.title === "Bisheriger Chat",
-  );
-  expect((await json(a(request("/threads/" + old.id)))).messages).toHaveLength(
-    2,
-  );
-  expect((await json(b(request("/threads/" + old.id)))).messages).toHaveLength(
-    0,
-  );
-  const legacyFile =
-    "http://kinly/api/pip/files/00000000-0000-0000-0000-000000000000";
-  expect((await a(new Request(legacyFile))).status).toBe(200);
-  expect((await b(new Request(legacyFile))).status).toBe(404);
   db.close();
 });
-
 test("old messages beyond one page can be reopened", async () => {
   const { db, services } = setup();
   const api = as(pipApi(db, services, async (job) => ({ body: job.message })));

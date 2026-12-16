@@ -1,7 +1,7 @@
 <script setup>
 import { ChevronLeft, ChevronRight, ArrowRight } from "@lucide/vue";
-import { dateLabel, clock } from "@/utils/dates";
-import { eventIcons } from "@/stores/items";
+import { dateLabel, clock } from "@/utils/calendarDisplay";
+import { eventIcons } from "@/utils/calendarDisplay";
 import { useCalendar } from "@/composables/useCalendar";
 import MemberAvatar from "@/components/family/MemberAvatar.vue";
 const { day, heading, move, queryFor, events, link, create } = useCalendar();

@@ -13,27 +13,30 @@ export function localCalendar(db: Database) {
   const find = db.query<{ payload: string }, [string]>(
     "SELECT payload FROM local_events WHERE id=?",
   );
+  function list(url: URL) {
+    const min = Date.parse(url.searchParams.get("timeMin")!);
+    const max = Date.parse(url.searchParams.get("timeMax")!);
+    const items = all
+      .all()
+      .map((row) => JSON.parse(row.payload))
+      .filter(
+        (e) =>
+          Date.parse(e.start.dateTime ?? e.start.date) < max &&
+          Date.parse(e.end.dateTime ?? e.end.date) > min,
+      );
+    return Response.json({ items });
+  }
   return calendarApi("local", async (url, options) => {
     const target = url.pathname.split("/events/")[1];
-    if (!target && !options.method) {
-      const min = Date.parse(url.searchParams.get("timeMin")!);
-      const max = Date.parse(url.searchParams.get("timeMax")!);
-      const items = all
-        .all()
-        .map((row) => JSON.parse(row.payload))
-        .filter(
-          (e) =>
-            Date.parse(e.start.dateTime ?? e.start.date) < max &&
-            Date.parse(e.end.dateTime ?? e.end.date) > min,
-        );
-      return Response.json({ items });
+    if (!target && !options.method) return list(url);
+    if (target) {
+      const row = find.get(target);
+      if (!row) return new Response(null, { status: 404 });
+      const old = JSON.parse(row.payload);
+      if (!options.method) return Response.json(old);
+      if (old.etag !== new Headers(options.headers).get("If-Match"))
+        return new Response(null, { status: 412 });
     }
-    const row = target ? find.get(target) : null;
-    if (target && !row) return new Response(null, { status: 404 });
-    const old = row && JSON.parse(row.payload);
-    if (!options.method) return Response.json(old);
-    if (target && old.etag !== new Headers(options.headers).get("If-Match"))
-      return new Response(null, { status: 412 });
     if (options.method === "DELETE") {
       db.run("DELETE FROM local_events WHERE id=?", [target]);
       return new Response(null, { status: 204 });

@@ -36,6 +36,35 @@ export function routes(
 ) {
   const wall = wallApi(db, services);
   const pip = pipApi(db, services, respond);
+  async function events(request: Request) {
+    if (["POST", "PATCH"].includes(request.method)) {
+      const item = (await request
+        .clone()
+        .json()
+        .catch(() => null)) as { person?: number } | null;
+      if (
+        !item ||
+        (item.person !== undefined &&
+          item.person !== -1 &&
+          !profiles(db)[item.person])
+      )
+        return deny(400);
+    }
+    return services.calendar(request);
+  }
+  function parentResource(request: Request, pathname: string, owner: string) {
+    if (pathname.startsWith("/api/walls")) return wall.manage(request, owner);
+    if (pathname.startsWith("/api/pip")) {
+      // A stale tab must never post a draft to a different parent's session.
+      const expected = request.headers.get("X-Kinly-Parent");
+      if (expected !== null && expected !== owner) return deny(403);
+      return pip(request, owner);
+    }
+    if (pathname.startsWith("/api/household"))
+      return services.household(request);
+    if (pathname.startsWith("/api/events")) return events(request);
+    return deny(404);
+  }
   return async (request: Request) => {
     const { pathname } = new URL(request.url);
     if (pathname.startsWith("/api/auth/")) {
@@ -56,31 +85,6 @@ export function routes(
         person: profile.person,
         twoFactorEnabled: !!user.twoFactorEnabled,
       });
-    if (pathname.startsWith("/api/walls")) return wall.manage(request, user.id);
-    if (pathname.startsWith("/api/pip")) {
-      // A stale tab must never post a draft to a different parent's session.
-      const expected = request.headers.get("X-Kinly-Parent");
-      if (expected !== null && expected !== user.id) return deny(403);
-      return pip(request, user.id);
-    }
-    if (pathname.startsWith("/api/household"))
-      return services.household(request);
-    if (pathname.startsWith("/api/events")) {
-      if (["POST", "PATCH"].includes(request.method)) {
-        const item = (await request
-          .clone()
-          .json()
-          .catch(() => null)) as { person?: number } | null;
-        if (
-          !item ||
-          (item.person !== undefined &&
-            item.person !== -1 &&
-            !profiles(db)[item.person])
-        )
-          return deny(400);
-      }
-      return services.calendar(request);
-    }
-    return deny(404);
+    return parentResource(request, pathname, user.id);
   };
 }

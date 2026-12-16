@@ -90,7 +90,7 @@ const status = (code: number, error?: string) =>
     ? Response.json({ error }, { status: code })
     : new Response(null, { status: code });
 
-export function householdApi(database: Database) {
+function openHousehold(database: Database) {
   database.run(`CREATE TABLE IF NOT EXISTS household_tasks (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     title TEXT NOT NULL,
@@ -123,25 +123,139 @@ export function householdApi(database: Database) {
       ? { members: row.members, version: row.version }
       : { members: defaultFamily, version: 0 };
   };
-  const snapshot = () => {
-    const current = family();
-    return {
-      family: current.members,
-      familyVersion: current.version,
-      roles: profiles(database).map((p) => p.role),
-      tasks: db.select().from(tasks).orderBy(asc(tasks.id)).all().map(present),
-    };
+  return {
+    db,
+    seed,
+    family,
+    snapshot: () => {
+      const current = family();
+      return {
+        family: current.members,
+        familyVersion: current.version,
+        roles: profiles(database).map((p) => p.role),
+        tasks: db
+          .select()
+          .from(tasks)
+          .orderBy(asc(tasks.id))
+          .all()
+          .map(present),
+      };
+    },
+    assignable: (person: number | undefined) =>
+      person === undefined || person < family().members.length,
   };
-  const assignable = (person: number | undefined) =>
-    person === undefined || person < family().members.length;
+}
+type Household = ReturnType<typeof openHousehold>;
 
+function updateFamily(
+  { db, seed, family }: Household,
+  body: unknown,
+  version: number,
+) {
+  if (!Number.isInteger(version)) return status(428);
+  const parsed = v.safeParse(familyInput, body);
+  if (!parsed.success) return status(400, "Bitte Namen prüfen.");
+  const members = parsed.output.members;
+  // Members are addressed by index from tasks and events: once shared,
+  // the family never shrinks.
+  if (version === family().version && members.length < family().members.length)
+    return status(400, "Familienmitglieder können nicht entfernt werden.");
+  const changed = db.$client.transaction(() => {
+    if (version === 0)
+      return db
+        .insert(households)
+        .values({ id: 1, members, version: 1 })
+        .onConflictDoNothing()
+        .returning()
+        .get();
+    return db
+      .update(households)
+      .set({ members, version: version + 1 })
+      .where(and(eq(households.id, 1), eq(households.version, version)))
+      .returning()
+      .get();
+  })();
+  if (!changed) return Response.json(family(), { status: 412 });
+  for (let i = 0; i < changed.members.length; i++) seed.run(i, "child");
+  return Response.json({
+    members: changed.members,
+    version: changed.version,
+  });
+}
+
+function createTask({ db, assignable }: Household, body: unknown) {
+  const parsed = v.safeParse(createInput, body);
+  if (!parsed.success || !assignable(parsed.output.person))
+    return status(400, "Bitte Aufgabe prüfen.");
+  const { due, ...fields } = parsed.output;
+  const row = db
+    .insert(tasks)
+    .values({ ...fields, due: due || null })
+    .returning()
+    .get();
+  return Response.json(present(row), { status: 201 });
+}
+
+function updateTask(
+  { db, assignable }: Household,
+  id: string,
+  method: string,
+  version: number,
+  body: unknown,
+) {
+  const where = (current: number) =>
+    and(eq(tasks.id, Number(id)), eq(tasks.version, current));
+  const conflict = () => {
+    const row = db
+      .select()
+      .from(tasks)
+      .where(eq(tasks.id, Number(id)))
+      .get();
+    return row ? Response.json(present(row), { status: 412 }) : status(404);
+  };
+  if (method === "DELETE") {
+    const removed = db.delete(tasks).where(where(version)).returning().get();
+    return removed ? status(204) : conflict();
+  }
+  if (method !== "PATCH") return status(405);
+  const parsed = v.safeParse(patchInput, body);
+  if (!parsed.success || !assignable(parsed.output.person))
+    return status(400, "Bitte Aufgabe prüfen.");
+  const { due: nextDue, ...changes } = parsed.output;
+  const row = db
+    .update(tasks)
+    .set({
+      ...changes,
+      ...(nextDue !== undefined && { due: nextDue || null }),
+      version: version + 1,
+    })
+    .where(where(version))
+    .returning()
+    .get();
+  return row ? Response.json(present(row)) : conflict();
+}
+export function householdApi(database: Database) {
+  const store = openHousehold(database);
+  const { family, snapshot } = store;
+  function write(rest: string, method: string, body: unknown, version: number) {
+    if (rest === "/family")
+      return method === "PUT"
+        ? updateFamily(store, body, version)
+        : status(405);
+    if (rest === "/tasks")
+      return method === "POST" ? createTask(store, body) : status(405);
+    const id = /^\/tasks\/(\d+)$/.exec(rest)?.[1];
+    if (!id) return status(404);
+    if (!Number.isInteger(version)) return status(428);
+    return updateTask(store, id, method, version, body);
+  }
   return async (request: Request): Promise<Response> => {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, "");
     if (!path.startsWith("/api/household")) return status(404);
     const rest = path.slice("/api/household".length);
 
-    if (request.method === "GET" || request.method === "HEAD") {
+    if (["GET", "HEAD"].includes(request.method)) {
       if (rest === "") return Response.json(snapshot());
       if (rest === "/family") return Response.json(family());
       return status(404);
@@ -151,11 +265,7 @@ export function householdApi(database: Database) {
     const match = request.headers.get("If-Match");
     const version = match === null ? NaN : Number(match.replace(/"/g, ""));
     let body: unknown;
-    if (
-      request.method === "POST" ||
-      request.method === "PATCH" ||
-      request.method === "PUT"
-    ) {
+    if (["POST", "PATCH", "PUT"].includes(request.method)) {
       try {
         body = await request.json();
       } catch {
@@ -163,89 +273,6 @@ export function householdApi(database: Database) {
       }
     }
 
-    if (rest === "/family") {
-      if (request.method !== "PUT") return status(405);
-      if (!Number.isInteger(version)) return status(428);
-      const parsed = v.safeParse(familyInput, body);
-      if (!parsed.success) return status(400, "Bitte Namen prüfen.");
-      const members = parsed.output.members;
-      // Members are addressed by index from tasks and events: once shared,
-      // the family never shrinks.
-      if (
-        version === family().version &&
-        members.length < family().members.length
-      )
-        return status(400, "Familienmitglieder können nicht entfernt werden.");
-      const changed = database.transaction(() => {
-        if (version === 0)
-          return db
-            .insert(households)
-            .values({ id: 1, members, version: 1 })
-            .onConflictDoNothing()
-            .returning()
-            .get();
-        return db
-          .update(households)
-          .set({ members, version: version + 1 })
-          .where(and(eq(households.id, 1), eq(households.version, version)))
-          .returning()
-          .get();
-      })();
-      if (!changed) return Response.json(family(), { status: 412 });
-      for (let i = 0; i < changed.members.length; i++) seed.run(i, "child");
-      return Response.json({
-        members: changed.members,
-        version: changed.version,
-      });
-    }
-
-    if (rest === "/tasks") {
-      if (request.method !== "POST") return status(405);
-      const parsed = v.safeParse(createInput, body);
-      if (!parsed.success || !assignable(parsed.output.person))
-        return status(400, "Bitte Aufgabe prüfen.");
-      const { due, ...fields } = parsed.output;
-      const row = db
-        .insert(tasks)
-        .values({ ...fields, due: due || null })
-        .returning()
-        .get();
-      return Response.json(present(row), { status: 201 });
-    }
-
-    const id = /^\/tasks\/(\d+)$/.exec(rest)?.[1];
-    if (!id) return status(404);
-    const where = (current: number) =>
-      and(eq(tasks.id, Number(id)), eq(tasks.version, current));
-    const conflict = () => {
-      const row = db
-        .select()
-        .from(tasks)
-        .where(eq(tasks.id, Number(id)))
-        .get();
-      return row ? Response.json(present(row), { status: 412 }) : status(404);
-    };
-    if (!Number.isInteger(version)) return status(428);
-
-    if (request.method === "DELETE") {
-      const removed = db.delete(tasks).where(where(version)).returning().get();
-      return removed ? status(204) : conflict();
-    }
-    if (request.method !== "PATCH") return status(405);
-    const parsed = v.safeParse(patchInput, body);
-    if (!parsed.success || !assignable(parsed.output.person))
-      return status(400, "Bitte Aufgabe prüfen.");
-    const { due: nextDue, ...changes } = parsed.output;
-    const row = db
-      .update(tasks)
-      .set({
-        ...changes,
-        ...(nextDue !== undefined && { due: nextDue || null }),
-        version: version + 1,
-      })
-      .where(where(version))
-      .returning()
-      .get();
-    return row ? Response.json(present(row)) : conflict();
+    return write(rest, request.method, body, version);
   };
 }

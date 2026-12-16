@@ -6,10 +6,12 @@ import { join } from "node:path";
 import { and, eq, gte, lt } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
-import { filename, formats, officeText } from "./artifacts.ts";
+import { officeText, type Format } from "../../server/pip/artifacts.ts";
+import { filename, formats } from "./artifacts.ts";
 import { extractText } from "unpdf";
 
 const live = Bun.argv.includes("--live");
+const workerTimeout = live ? 270_000 : 20_000;
 if (live && !Bun.env.ANTHROPIC_API_KEY)
   throw new Error("Live mode needs ANTHROPIC_API_KEY");
 const calendar = new Database(":memory:");
@@ -32,6 +34,51 @@ db.insert(events)
   ])
   .run();
 
+async function verifyDownload(
+  base: URL,
+  dir: string,
+  token: string,
+  format: Format,
+) {
+  const url = new URL("/" + filename(format), base);
+  assert.equal((await fetch(url)).status, 401);
+  const download = await fetch(url, {
+    headers: { authorization: `Bearer ${token}` },
+  });
+  assert.equal(download.status, 200);
+  const bytes = new Uint8Array(await download.arrayBuffer());
+  const content =
+    format === "pdf"
+      ? (await extractText(bytes, { mergePages: true })).text
+      : officeText(format, bytes);
+  for (const value of ["Schwimmen", "14:30", "Klavier", "16:00"])
+    assert.ok(content.includes(value), value);
+  assert.doesNotMatch(content, /Private|Outside/);
+  console.log("Verified", join(dir, filename(format)));
+}
+async function runWorker(
+  engine: string,
+  action: string,
+  dir: string,
+  token: string,
+  base: URL,
+) {
+  const worker = Bun.spawn([engine, "pip.ts", dir, action], {
+    env: {
+      PATH: process.env.PATH,
+      WEEK_TOKEN: token,
+      WEEK_URL: new URL("/week", base).href,
+      PIP_SLIDES: process.env.PIP_SLIDES,
+      PIP_LIVE: live ? "1" : "0",
+      ANTHROPIC_API_KEY:
+        live && action === "run" ? Bun.env.ANTHROPIC_API_KEY : "offline",
+    },
+    stdout: "inherit",
+    stderr: "inherit",
+    timeout: workerTimeout,
+  });
+  assert.equal(await worker.exited, 0, engine + " " + action + " failed");
+}
 async function evaluate(engine: string) {
   const dir = await mkdtemp(join(tmpdir(), "kinly-pip-"));
   const token = crypto.randomUUID();
@@ -78,41 +125,12 @@ async function evaluate(engine: string) {
     console.log(engine, live ? "live" : "offline fixture", dir);
 
     assert.equal((await fetch(new URL("/week", server.url))).status, 401);
-    for (const action of ["run", "reopen"]) {
-      const worker = Bun.spawn([engine, "pip.ts", dir, action], {
-        env: {
-          PATH: process.env.PATH,
-          WEEK_TOKEN: token,
-          WEEK_URL: new URL("/week", server.url).href,
-          PIP_SLIDES: process.env.PIP_SLIDES,
-          PIP_LIVE: live ? "1" : "0",
-          ANTHROPIC_API_KEY:
-            live && action === "run" ? Bun.env.ANTHROPIC_API_KEY : "offline",
-        },
-        stdout: "inherit",
-        stderr: "inherit",
-        timeout: live ? 270_000 : 20_000,
-      });
-      assert.equal(await worker.exited, 0, engine + " " + action + " failed");
-      assert.equal(reads, 1, "Unexpected number of calendar reads");
-    }
-    for (const format of formats) {
-      const url = new URL("/" + filename(format), server.url);
-      assert.equal((await fetch(url)).status, 401);
-      const download = await fetch(url, {
-        headers: { authorization: `Bearer ${token}` },
-      });
-      assert.equal(download.status, 200);
-      const bytes = new Uint8Array(await download.arrayBuffer());
-      const content =
-        format === "pdf"
-          ? (await extractText(bytes, { mergePages: true })).text
-          : officeText(format, bytes);
-      for (const value of ["Schwimmen", "14:30", "Klavier", "16:00"])
-        assert.ok(content.includes(value), value);
-      assert.doesNotMatch(content, /Private|Outside/);
-      console.log("Verified", join(dir, filename(format)));
-    }
+    await runWorker(engine, "run", dir, token, server.url);
+    assert.equal(reads, 1, "Unexpected number of calendar reads");
+    await runWorker(engine, "reopen", dir, token, server.url);
+    assert.equal(reads, 1, "Reopening must not read the calendar again");
+    for (const format of formats)
+      await verifyDownload(server.url, dir, token, format);
   } finally {
     server.stop(true);
   }

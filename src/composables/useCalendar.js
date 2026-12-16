@@ -3,19 +3,9 @@ import { useRoute, useRouter } from "vue-router";
 import { useDay } from "./useDay";
 import { family } from "@/stores/family";
 import { schedule } from "@/stores/items";
-import { today, shift, dateLabel, dayKey, monday } from "@/utils/dates";
-export function useCalendar() {
-  const route = useRoute(),
-    router = useRouter();
-  const { day, selectDay, queryFor } = useDay();
-  const mode = computed(() =>
-    route.name !== "Start" && ["Woche", "Monat"].includes(route.query.ansicht)
-      ? route.query.ansicht
-      : "Tag",
-  );
-  const person = computed(() =>
-    family[route.query.person] ? Number(route.query.person) : null,
-  );
+import { today, shift, dayKey, monday } from "@/utils/dates";
+import { dateLabel } from "@/utils/calendarDisplay";
+function calendarRange(day, mode, selectDay) {
   const first = () => day.value.slice(0, 8) + "01";
   function changeMonth(offset) {
     const date = new Date(first() + "T12:00");
@@ -40,6 +30,7 @@ export function useCalendar() {
       : 7;
     return Array.from({ length }, (_, i) => shift(start, i));
   });
+  const dayLabels = { [today]: "Heute", [shift(today, 1)]: "Morgen" };
   const heading = computed(() => {
     if (mode.value === "Monat")
       return new Date(day.value + "T12:00").toLocaleDateString("de-DE", {
@@ -48,12 +39,23 @@ export function useCalendar() {
       });
     if (mode.value === "Woche")
       return `${dateLabel(days.value[0])} – ${dateLabel(days.value[6])}`;
-    return day.value === today
-      ? "Heute"
-      : day.value === shift(today, 1)
-        ? "Morgen"
-        : "Termine";
+    return dayLabels[day.value] ?? "Termine";
   });
+  return { days, heading, move };
+}
+export function useCalendar() {
+  const route = useRoute(),
+    router = useRouter();
+  const { day, selectDay, queryFor } = useDay();
+  const mode = computed(() =>
+    route.name !== "Start" && ["Woche", "Monat"].includes(route.query.ansicht)
+      ? route.query.ansicht
+      : "Tag",
+  );
+  const person = computed(() =>
+    family[route.query.person] ? Number(route.query.person) : null,
+  );
+  const { days, heading, move } = calendarRange(day, mode, selectDay);
   function events(d) {
     return schedule(d).filter(
       (i) =>

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { normalizeContext, type AssistantMessage } from "@earendil-works/pi-ai";
-import { MODEL, pipProvider } from "./provider.ts";
+import { MODEL, pipProvider } from "../../server/pip/provider.ts";
 
 // Opt-in, billable check of the same provider as the worker. Use a longer
 // synthetic calendar here so normal family prompts can stay concise.

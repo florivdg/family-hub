@@ -1,21 +1,21 @@
+import { sectionFor } from "@/router/navigation";
 import { computed, onMounted, onUnmounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 export function useWorkspace() {
   const route = useRoute(),
     router = useRouter();
-  const section = computed(() => route.meta.section ?? route.name);
+  const section = computed(() => sectionFor(route));
   const panel = computed(() => route.params.id || route.query.pip === "offen");
+  const basePath = computed(() => {
+    if (section.value === "Kalender") return "/kalender";
+    return route.params.id ? "/aufgaben" : route.path;
+  });
   function closePanel(date) {
     const { pip, zeit, ...query } = route.query;
     if (typeof date === "string") query.datum = date;
     const target = router.resolve({
-      path:
-        section.value === "Kalender"
-          ? "/kalender"
-          : route.params.id
-            ? "/aufgaben"
-            : route.path,
+      path: basePath.value,
       query,
     });
     if (history.state?.back === target.fullPath) router.back();

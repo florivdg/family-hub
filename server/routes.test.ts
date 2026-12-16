@@ -67,7 +67,7 @@ async function setup() {
   return { auth, people, id, client, db };
 }
 
-test("only provisioned parents can log in, TOTP enrollment and recovery gate password sessions", async () => {
+test("only provisioned parents can log in", async () => {
   const { auth, people, id, client, db } = await setup();
   const call = client();
   for (const path of [
@@ -100,6 +100,12 @@ test("only provisioned parents can log in, TOTP enrollment and recovery gate pas
     person: 0,
     twoFactorEnabled: false,
   });
+  db.close();
+});
+test("TOTP enrollment and recovery gate password sessions", async () => {
+  const { client, id, db } = await setup();
+  const call = client();
+  await call(signIn, login);
   const setupResult = await call("/auth/two-factor/enable", {
     password: login.password,
     issuer: "Kinly",
@@ -148,19 +154,7 @@ test("only provisioned parents can log in, TOTP enrollment and recovery gate pas
   db.close();
 });
 
-test("a signed WebAuthn registration and passwordless assertion log in the right parent", async () => {
-  const { client, id, db } = await setup();
-  const account = client();
-  await account(signIn, login);
-  const options = (await (
-    await account("/auth/passkey/generate-register-options")
-  ).json()) as {
-    challenge: string;
-    rp: { id: string };
-    authenticatorSelection: { userVerification: string };
-  };
-  expect(options.rp.id).toBe("localhost");
-  expect(options.authenticatorSelection.userVerification).toBe("required");
+function softwareAuthenticator(rpId: string) {
   // A software authenticator with an ES256 credential and no attestation.
   const { publicKey, privateKey } = generateKeyPairSync("ec", {
     namedCurve: "prime256v1",
@@ -183,7 +177,7 @@ test("a signed WebAuthn registration and passwordless assertion log in the right
       response: data,
     },
   });
-  const rp = hash(options.rp.id);
+  const rp = hash(rpId);
   const cose = encodeCBOR(
     new Map<number, CBORType>([
       [1, 2],
@@ -208,6 +202,23 @@ test("a signed WebAuthn registration and passwordless assertion log in the right
       ["authData", authData],
     ]),
   );
+  return { response, clientData, b64, hash, rp, privateKey, attestationObject };
+}
+test("a signed WebAuthn registration and passwordless assertion log in the right parent", async () => {
+  const { client, id, db } = await setup();
+  const account = client();
+  await account(signIn, login);
+  const options = (await (
+    await account("/auth/passkey/generate-register-options")
+  ).json()) as {
+    challenge: string;
+    rp: { id: string };
+    authenticatorSelection: { userVerification: string };
+  };
+  expect(options.rp.id).toBe("localhost");
+  expect(options.authenticatorSelection.userVerification).toBe("required");
+  const { response, clientData, b64, hash, rp, privateKey, attestationObject } =
+    softwareAuthenticator(options.rp.id);
   const registration = await account(
     "/auth/passkey/verify-registration",
     response({
@@ -241,11 +252,8 @@ test("a signed WebAuthn registration and passwordless assertion log in the right
   db.close();
 });
 
-test("a child can be assigned events, a revocable wall link can only read the limited week", async () => {
-  const { client, db } = await setup();
-  const call = client(),
-    display = client();
-  await call(signIn, login);
+type Client = ReturnType<Awaited<ReturnType<typeof setup>>["client"]>;
+async function addChildEvent(db: Database, call: Client) {
   const members = profiles(db).map((p) => p.name);
   const add = await call(
     "/household/family",
@@ -272,6 +280,15 @@ test("a child can be assigned events, a revocable wall link can only read the li
     (await call("/events", { ...event, person: 5 }, { "X-Kinly": "calendar" }))
       .status,
   ).toBe(400);
+  return event;
+}
+test("a child can be assigned events, a revocable wall link can only read the limited week", async () => {
+  const { client, db } = await setup();
+  const call = client(),
+    display = client();
+  await call(signIn, login);
+  const event = await addChildEvent(db, call);
+  const { day } = event;
   const headers = { "X-Kinly": "wall" };
   const { token, id } = (await (
     await call("/walls", { label: "Küche" }, headers)

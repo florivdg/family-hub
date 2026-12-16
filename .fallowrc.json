@@ -1,0 +1,5 @@
+{
+  "$schema": "./node_modules/fallow/schema.json",
+  "supportEntry": ["experiments/pip-flue/pip.ts"],
+  "dynamicallyLoaded": ["src/components/chat/pip/catalogue.js"]
+}

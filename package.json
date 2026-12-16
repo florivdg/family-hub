@@ -29,6 +29,7 @@
     "@types/bun": "^1.4.5",
     "@types/qrcode": "^1.5.6",
     "@vitejs/plugin-vue": "^6.0.0",
+    "fallow": "3.58.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.4"
   },
@@ -37,10 +38,11 @@
     "start": "bun server/index.ts",
     "parent": "bun server/parent.ts",
     "local": "bun run build && bun server/index.ts --local",
-    "check": "bun run check:calendar && bun run build",
+    "check": "bun run fallow --summary && bun run check:calendar && bun run build",
     "check:calendar": "tsc -p server && bun test server tests",
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "fallow": "fallow --fail-on-issues --fail-on-parse-error"
   }
 }
