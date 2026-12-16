@@ -3,7 +3,7 @@ import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { ChevronLeft, ChevronRight, Plus } from "@lucide/vue";
 import { family, personColor } from "@/stores/family";
-import { moveEvent, googleCalendar } from "@/stores/items";
+import { moveEvent, serverMode } from "@/stores/items";
 import { useEventWrite } from "@/composables/useGoogleCalendar";
 import { today, dateLabel } from "@/utils/dates";
 import { useCalendar } from "@/composables/useCalendar";
@@ -35,7 +35,7 @@ function drop(d, time) {
   const i = dragged.value;
   if (!i) return;
 
-  if (googleCalendar)
+  if (serverMode)
     write({ ...i, day: d, time: i.allDay ? i.time : (time ?? i.time) });
   else moveEvent(i, d, time);
   dragged.value = null;

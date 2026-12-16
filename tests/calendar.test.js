@@ -9,6 +9,8 @@ test("Google mode reads fresh events, keeps local tasks and invalidates after wr
   const stored = new Map();
   globalThis.document = {
     documentElement: { dataset: { calendar: "google" } },
+    addEventListener() {},
+    removeEventListener() {},
   };
   globalThis.localStorage = {
     getItem: (key) => stored.get(key) ?? null,
@@ -18,9 +20,16 @@ test("Google mode reads fresh events, keeps local tasks and invalidates after wr
     await import("@/composables/useGoogleCalendar");
   const { schedule, tasks, addItem } = await import("@/stores/items");
   const { today } = await import("@/utils/dates");
+  const { useHousehold } = await import("@/composables/useHousehold");
+  const { householdApi } = await import("../server/household.ts");
+  const { Database } = await import("bun:sqlite");
+  const db = new Database(":memory:");
+  const household = householdApi(db);
   const data = new Map();
   const calls = [];
   globalThis.fetch = async (url, options) => {
+    if (url.startsWith("/api/household"))
+      return household(new Request("http://kinly" + url, options));
     const method = options.method ?? "GET";
     calls.push([method, url, options.headers]);
     if (method === "GET") return Response.json([...data.values()]);
@@ -48,6 +57,7 @@ test("Google mode reads fresh events, keeps local tasks and invalidates after wr
   }).createApp({
     setup() {
       useGoogleCalendar();
+      useHousehold();
       actions = useEventWrite();
       return () => null;
     },
@@ -60,6 +70,13 @@ test("Google mode reads fresh events, keeps local tasks and invalidates after wr
     expect(schedule(today)).toEqual([]);
     addItem({ title: "Aufgabe für heute", person: 0 });
     expect(tasks()[0].title).toBe("Aufgabe für heute");
+    await flush();
+    const snapshot = async () =>
+      await (await household(new Request("http://kinly/api/household"))).json();
+    expect((await snapshot()).tasks[0].title).toBe("Aufgabe für heute");
+    tasks()[0].done = true;
+    await Bun.sleep(460);
+    expect((await snapshot()).tasks[0].done).toBe(true);
     const entry = {
       title: "Testtermin Google",
       person: 2,
@@ -69,7 +86,7 @@ test("Google mode reads fresh events, keeps local tasks and invalidates after wr
     expect(await actions.write(entry)).toBe(true);
     await nextTick();
     expect(schedule(today)[0]).toMatchObject(entry);
-    expect(stored.get("kinly-items")).not.toContain(entry.title);
+    expect(stored.get("kinly-items") ?? "").not.toContain(entry.title);
     expect(await actions.write({ ...schedule(today)[0], time: "17:30" })).toBe(
       true,
     );
@@ -85,6 +102,7 @@ test("Google mode reads fresh events, keeps local tasks and invalidates after wr
     expect(calls.at(-1)[1]).toBe("/api/events?day=2035-09-01");
   } finally {
     app.unmount();
+    db.close();
     globalThis.fetch = original;
     delete globalThis.document;
     delete globalThis.localStorage;

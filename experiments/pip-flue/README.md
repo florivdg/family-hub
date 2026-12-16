@@ -1,6 +1,6 @@
 # Pip with Flue
 
-Use Flue for Pip. The isolated test ran Flue 2.3.1 in a Bun 1.4.5 worker beside a Bun HTTP server. The same worker passed offline on Node 26.15.0. Keep the process boundary so we can switch to [Flue's documented Node target](https://flueframework.com/docs/guide/node-target/) if Bun compatibility changes. The Vue demo still uses local chat responses.
+Use Flue for Pip. The isolated test ran Flue 2.3.1 in a Bun 1.4.5 worker beside a Bun HTTP server. The same worker passed offline on Node 26.15.0. Keep the process boundary so we can switch to [Flue's documented Node target](https://flueframework.com/docs/guide/node-target/) if Bun compatibility changes. The main Bun app now integrates Pip in `server/pip`. The standalone Vite demo still uses local chat responses.
 
 ## What passed
 

@@ -1,15 +1,19 @@
 import { reactive, watch } from "vue";
 const defaults = ["Jamie", "Alex", "Mia", "Leo"];
-const saved = JSON.parse(localStorage.getItem("kinly-family"));
+const shared = ["google", "local"].includes(
+  document.documentElement.dataset.calendar,
+);
+const saved = shared ? null : JSON.parse(localStorage.getItem("kinly-family"));
 const previous = ["Jamie", "Alex", "Mia", "Leo"];
 if (saved && previous.every((name, index) => saved[index] === name)) {
   saved.splice(0, previous.length, ...defaults);
   localStorage.setItem("kinly-family", JSON.stringify(saved));
 }
 export const family = reactive(saved ?? defaults);
-watch(family, (value) =>
-  localStorage.setItem("kinly-family", JSON.stringify(value)),
-);
+if (!shared)
+  watch(family, (value) =>
+    localStorage.setItem("kinly-family", JSON.stringify(value)),
+  );
 const colors = [
   "#9a70e4",
   "#4791c8",

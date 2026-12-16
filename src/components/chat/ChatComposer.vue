@@ -1,16 +1,31 @@
 <script setup>
-import { ref } from "vue";
-import { Plus, Mic, ArrowUp } from "@lucide/vue";
-import { text, send } from "@/stores/chat";
+import { ref, computed } from "vue";
+import { Plus, Mic, ArrowUp, LoaderCircle } from "@lucide/vue";
+import { text } from "@/stores/chat";
 import { notify } from "@/stores/ui";
 import BasePopover from "@/components/ui/BasePopover.vue";
 import { openChat } from "@/router/navigation";
 import { useRoute, useRouter } from "vue-router";
 import { useDay } from "@/composables/useDay";
+import { usePip } from "@/composables/usePip";
 const route = useRoute(),
   router = useRouter();
 const { day } = useDay();
+const props = defineProps({ session: Object });
+const pip = props.session ?? usePip();
 const listening = ref(false);
+const locked = computed(
+  () => !pip.enabled.value || pip.sending.value || pip.thinking.value,
+);
+const placeholder = computed(() =>
+  listening.value
+    ? "Ich höre zu …"
+    : !pip.enabled.value
+      ? "Pip ist gerade ausgeschaltet"
+      : pip.thinking.value
+        ? "Pip antwortet gleich …"
+        : "Frag Pip etwas …",
+);
 function voice() {
   const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!Speech) {
@@ -26,12 +41,16 @@ function voice() {
   listening.value = true;
 }
 function submit() {
-  if (text.value.trim()) send(text.value, day.value);
+  if (text.value.trim() && !locked.value) pip.send(text.value, day.value);
   if (route.name === "Start" && !route.query.pip) openChat(router);
 }
 </script>
 <template>
-  <form class="composer" @submit.prevent="submit">
+  <form
+    class="composer"
+    :aria-busy="pip.sending.value"
+    @submit.prevent="submit"
+  >
     <BasePopover trigger="circle" label="Schnell hinzufügen">
       <template #icon><Plus /></template>
       <RouterLink :to="{ path: '/kalender/termin/neu', query: { datum: day } }"
@@ -42,18 +61,27 @@ function submit() {
     <input
       v-model="text"
       aria-label="Pip fragen"
-      :placeholder="listening ? 'Ich höre zu …' : 'Frag Pip etwas …'"
+      maxlength="2000"
+      enterkeyhint="send"
+      :readonly="!pip.enabled.value"
+      :placeholder="placeholder"
     />
     <button
       type="button"
-      :disabled="listening"
+      :disabled="listening || !pip.enabled.value"
       aria-label="Nachricht diktieren"
       @click="voice"
     >
       <Mic />
     </button>
-    <button class="circle primary" aria-label="Nachricht senden">
-      <ArrowUp />
+    <button
+      class="circle primary"
+      :disabled="locked"
+      :aria-label="
+        locked && pip.enabled.value ? 'Pip antwortet' : 'Nachricht senden'
+      "
+    >
+      <LoaderCircle v-if="pip.sending.value" class="spin" /><ArrowUp v-else />
     </button>
   </form>
 </template>

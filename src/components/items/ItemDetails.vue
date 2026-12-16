@@ -8,7 +8,7 @@ import {
   eventIcons,
   removeItem,
   toggle,
-  googleCalendar,
+  serverMode,
 } from "@/stores/items";
 import { useEventDraft, useEventWrite } from "@/composables/useGoogleCalendar";
 import { family } from "@/stores/family";
@@ -21,7 +21,7 @@ const { day } = useDay();
 const event = route.name === "Termin",
   fresh = route.params.id === "neu";
 const kind = event ? "Termin" : "Aufgabe";
-const remote = event && googleCalendar;
+const remote = event && serverMode;
 const saved = remote && !fresh ? useEventDraft(route.params.id) : null;
 const { write, isLoading } = useEventWrite();
 const title = ref();

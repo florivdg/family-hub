@@ -1,7 +1,8 @@
 <script setup>
 import { ArrowLeft, X } from "@lucide/vue";
 import { happy } from "@/stores/ui";
-import { googleCalendar } from "@/stores/items";
+import { useHousehold } from "@/composables/useHousehold";
+import { serverMode } from "@/stores/items";
 import {
   useGoogleCalendar,
   calendarError,
@@ -13,15 +14,23 @@ import ItemDetails from "@/components/items/ItemDetails.vue";
 import PipChat from "@/components/chat/PipChat.vue";
 import PipMascot from "@/components/chat/PipMascot.vue";
 const { section, panel, closePanel } = useWorkspace();
-const retry = googleCalendar ? useGoogleCalendar() : null;
+const local = document.documentElement.dataset.calendar === "local";
+const shared = serverMode ? useHousehold() : null;
+const retry = serverMode ? useGoogleCalendar() : null;
 </script>
 <template>
-  <button v-if="calendarError" class="toast" @click="retry()">
+  <button v-if="shared?.error.value" class="toast" @click="shared.refetch()">
+    Familie nicht aktuell · Erneut laden
+  </button>
+  <button v-else-if="calendarError" class="toast" @click="retry()">
     Kalender nicht aktuell · Erneut laden
   </button>
   <RouterView v-if="$route.meta.standalone" />
   <template v-else>
     <AppHeader :section="section" />
+    <div v-if="local" class="local-note">
+      Lokaler Testkalender · Keine Verbindung zu Google
+    </div>
     <div class="workspace" :class="{ split: panel }">
       <main :class="{ calendar: section === 'Kalender' }">
         <div v-if="!['Start', 'Pip'].includes(section)" class="heading page">
@@ -70,3 +79,13 @@ const retry = googleCalendar ? useGoogleCalendar() : null;
     <AppToast />
   </template>
 </template>
+
+<style scoped>
+.local-note {
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+  padding: 4px;
+  background: var(--soft);
+}
+</style>

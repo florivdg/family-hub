@@ -102,3 +102,224 @@
 .answer .more {
   height: 42px;
 }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.thread .sending {
+  opacity: 0.7;
+}
+.thread .failed {
+  border: 1px solid light-dark(#f1c4c4, #6b3a3a);
+  background: light-dark(#fff4f4, #3a2328);
+}
+.thread .chat-note {
+  color: var(--muted);
+  font-size: 14px;
+  background: none;
+  border: 1px dashed var(--line);
+}
+.thread div.chat-note {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  border-radius: 18px;
+}
+.chat-note svg {
+  width: 18px;
+  flex: none;
+}
+.chat-note button {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 13px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 5px 10px;
+}
+.chat-note button svg {
+  width: 14px;
+}
+.files {
+  display: grid;
+  gap: 6px;
+  width: min(100%, 420px);
+  margin: -4px 0 14px;
+  padding: 0;
+  list-style: none;
+}
+.file {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 8px 12px;
+  text-decoration: none;
+  color: inherit;
+  transition: border-color 0.15s;
+}
+.file:hover,
+.file:focus-visible {
+  border-color: var(--accent);
+}
+.file-kind {
+  flex: none;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--accent);
+  background: var(--tint);
+  border-radius: 8px;
+  padding: 4px 7px;
+}
+.file-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+}
+.file small {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.file svg {
+  width: 18px;
+  flex: none;
+  color: var(--muted);
+}
+.proposal {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  align-items: center;
+  width: min(100%, 460px);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 12px 14px;
+  margin: -4px 0 18px;
+}
+.proposal > svg {
+  width: 22px;
+  flex: none;
+  color: var(--accent);
+}
+.proposal > div:first-of-type {
+  flex: 1;
+  min-width: 160px;
+  display: grid;
+  gap: 2px;
+}
+.proposal strong {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.proposal small {
+  color: var(--muted);
+}
+.proposal.pending {
+  border-color: var(--strong);
+  background: var(--tint);
+}
+.proposal.failed small {
+  color: light-dark(#b23a3a, #ff9c9c);
+}
+.proposal.cancelled {
+  opacity: 0.7;
+}
+.proposal.cancelled strong {
+  text-decoration: line-through;
+}
+.proposal-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+.proposal-actions button {
+  font-size: 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 7px 14px;
+  background: var(--surface);
+}
+.proposal-actions .primary {
+  border-color: transparent;
+  background: var(--accent);
+}
+.proposal-actions button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+.proposal .more {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  margin-left: auto;
+  font-size: 14px;
+  height: auto;
+}
+.proposal .more svg {
+  width: 16px;
+}
+.thread .typing {
+  display: flex;
+  gap: 4px;
+  padding: 14px 16px;
+}
+.typing i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+  opacity: 0.4;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .typing i {
+    animation: blink 1.2s infinite ease-in-out;
+  }
+  .typing i:nth-child(3) {
+    animation-delay: 0.15s;
+  }
+  .typing i:nth-child(4) {
+    animation-delay: 0.3s;
+  }
+  .composer .spin {
+    animation: spin 0.9s linear infinite;
+  }
+}
+@keyframes blink {
+  40% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.suggestions button:disabled,
+.composer button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+@media (max-width: 520px) {
+  .proposal-actions {
+    width: 100%;
+  }
+  .proposal-actions button {
+    flex: 1;
+  }
+}

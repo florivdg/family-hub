@@ -4,7 +4,7 @@ import { useRoute } from "vue-router";
 import { useDay } from "./useDay";
 import { dayKey } from "@/utils/dates";
 import { family } from "@/stores/family";
-import { googleCalendar, googleEvents } from "@/stores/items";
+import { serverMode, googleEvents } from "@/stores/items";
 import { notify } from "@/stores/ui";
 
 export const kidsWeek = ref(null);
@@ -20,7 +20,7 @@ async function request(path, options) {
       );
     if (response.status === 400)
       throw new Error("Bitte Datum, Uhrzeit und Dauer prüfen.");
-    throw new Error("Google Kalender ist nicht erreichbar.");
+    throw new Error("Der Kalender ist nicht erreichbar.");
   }
   if (response.status !== 204) return response.json();
 }
@@ -109,7 +109,7 @@ export function useEventWrite() {
       }),
   });
   async function write(event, remove = false) {
-    if (isLoading.value || !googleCalendar) return false;
+    if (isLoading.value || !serverMode) return false;
     try {
       await mutateAsync({ event, remove });
       notify(

@@ -4,14 +4,17 @@ import { notify, celebrate } from "./ui";
 import { shift } from "@/utils/dates";
 export const eventIcons = ["🎒", "⚽", "🍝", "🎹", "🚗", "🎂", "📅"];
 
-export const googleCalendar =
-  document.documentElement.dataset.calendar === "google";
+export const serverMode = ["google", "local"].includes(
+  document.documentElement.dataset.calendar,
+);
 export const googleEvents = ref([]);
-const local = ref(loadItems());
+// With the shared backend, tasks live on the server; useHousehold() fills
+// sharedTasks and registers the write hooks used below.
+export const sharedTasks = ref([]);
+export const household = { create: null, remove: null };
+const local = ref(serverMode ? [] : loadItems());
 export const items = computed(() =>
-  googleCalendar
-    ? [...local.value.filter((item) => !item.day), ...googleEvents.value]
-    : local.value,
+  serverMode ? [...sharedTasks.value, ...googleEvents.value] : local.value,
 );
 
 watch(local, saveItems, { deep: true });
@@ -28,6 +31,7 @@ export const schedule = (day) =>
 export const tasks = () => items.value.filter((item) => !item.day);
 
 export function addItem(item) {
+  if (serverMode && !item.day) return household.create?.(item);
   local.value.unshift({ ...item, id: Date.now() });
 }
 export function moveEvent(item, day, time) {
@@ -37,6 +41,7 @@ export function moveEvent(item, day, time) {
   notify("Termin verschoben", () => Object.assign(item, previous));
 }
 export function removeItem(item) {
+  if (serverMode && !item.day) return household.remove?.(item);
   const index = local.value.indexOf(item);
   if (index < 0) return;
   local.value.splice(index, 1);

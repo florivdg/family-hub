@@ -1,8 +1,86 @@
 import { ref } from "vue";
 import { dateLabel, shift, today } from "@/utils/dates";
-import { tasks, schedule } from "./items";
-export const messages = ref([]);
+import { serverMode, tasks, schedule } from "./items";
+
+// Pip talks to the server only in Bun mode.
+// The Vite dev build keeps the local demo answers below.
+export const pipLive = serverMode;
 export const text = ref("");
+export const messages = ref([]);
+
+export async function pipRequest(path = "", options = {}) {
+  let response;
+  try {
+    response = await fetch("/api/pip" + path, {
+      ...options,
+      headers: options.body
+        ? {
+            "Content-Type": "application/json",
+            "X-Kinly": "pip",
+            ...options.headers,
+          }
+        : options.headers,
+    });
+  } catch (error) {
+    if (error?.name === "AbortError") throw error;
+    throw new Error("Pip ist gerade nicht erreichbar.");
+  }
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(
+      typeof body?.error === "string" && body.error
+        ? body.error
+        : response.status === 429
+          ? "Pip braucht eine kurze Pause. Bitte gleich nochmal versuchen."
+          : "Pip ist gerade nicht erreichbar.",
+    );
+  }
+  if (response.status === 204 || response.status === 202) return null;
+  return response.json();
+}
+
+// Keep polling while Pip writes an answer or applies a calendar change.
+export const busy = (list = []) =>
+  list.some((m) => m.status === "pending" || m.proposal?.state === "applying");
+
+export function fileSize(bytes) {
+  if (!Number.isFinite(bytes) || bytes < 0) return "";
+  if (bytes < 1024) return `${bytes} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${Math.max(1, Math.round(kb))} KB`;
+  return `${(kb / 1024).toLocaleString("de-DE", { maximumFractionDigits: 1 })} MB`;
+}
+
+export const fileKind = (name = "") =>
+  /\.pdf$/i.test(name)
+    ? "PDF"
+    : /\.docx?$/i.test(name)
+      ? "Word"
+      : /\.pptx$/i.test(name)
+        ? "PowerPoint"
+        : "Datei";
+
+export const suggestions = (route) =>
+  pipLive
+    ? ({
+        Kalender: [
+          "Was steht heute an?",
+          "Trag Schwimmen am Freitag um 16 Uhr ein",
+          "Verschieb den nächsten Termin um eine Stunde",
+          "Wochenplan als PDF",
+        ],
+      }[route] ?? [
+        "Was steht heute an?",
+        "Wann haben wir diese Woche Zeit?",
+        "Trag einen Termin für morgen ein",
+        "Wochenplan als PDF",
+        "Packliste als Word-Dokument",
+      ])
+    : ({
+        Kalender: ["Tagesplan", "Morgen"],
+        Aufgaben: ["Offene Aufgaben", "Tagesplan"],
+      }[route] ?? ["Tagesplan", "Offene Aufgaben", "Abendessen"]);
+
 export function send(q, context = today) {
   if (!q.trim()) return;
   const when = /\bmorgen\b/i.test(q)
@@ -22,7 +100,9 @@ export function send(q, context = today) {
   if (/to.?do|aufgabe|erledigen|zu tun|offen/i.test(q)) {
     const pending = tasks().filter((i) => !i.done);
     reply = {
-      body: pending.length ? "Diese Aufgaben sind noch offen:" : "Alles erledigt!",
+      body: pending.length
+        ? "Diese Aufgaben sind noch offen:"
+        : "Alles erledigt!",
       entries: pending,
       to: "/aufgaben",
       label: "Alle Aufgaben",

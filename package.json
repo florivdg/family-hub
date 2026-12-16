@@ -1,6 +1,9 @@
 {
   "type": "module",
   "dependencies": {
+    "@anthropic-ai/sdk": "1.22.0",
+    "@earendil-works/pi-ai": "1.10.0",
+    "@flue/runtime": "2.3.1",
     "@fontsource-variable/dm-sans": "^5.3.1",
     "@fontsource-variable/manrope": "^5.3.2",
     "@fontsource-variable/nunito": "^5.3.1",
@@ -8,6 +11,8 @@
     "@lucide/vue": "^1.93.0",
     "@pinia/colada": "^2.0.3",
     "@tresjs/core": "^5.12.0",
+    "drizzle-orm": "0.45.4",
+    "fflate": "0.8.4",
     "google-auth-library": "^11.4.1",
     "pinia": "^4.1.1",
     "three": "^0.187.0",
@@ -24,6 +29,8 @@
   "packageManager": "bun@1.4.5",
   "scripts": {
     "start": "bun server/index.ts",
+    "local": "bun run build && bun server/index.ts --local",
+    "check": "bun run check:calendar && bun run build",
     "check:calendar": "tsc -p server && bun test server tests",
     "dev": "vite",
     "build": "vite build",

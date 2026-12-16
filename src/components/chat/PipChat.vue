@@ -1,11 +1,20 @@
 <script setup>
 import { ref, computed, watchPostEffect } from "vue";
 import { useRoute } from "vue-router";
-import { ArrowRight, ArrowLeft, Expand } from "@lucide/vue";
+import {
+  ArrowRight,
+  ArrowLeft,
+  Expand,
+  CalendarCheck,
+  CircleAlert,
+  Download,
+  RefreshCw,
+} from "@lucide/vue";
 import ChatComposer from "./ChatComposer.vue";
 import PipMascot from "./PipMascot.vue";
 import { useDay } from "@/composables/useDay";
-import { messages, send } from "@/stores/chat";
+import { usePip } from "@/composables/usePip";
+import { fileKind, fileSize, suggestions } from "@/stores/chat";
 import { family } from "@/stores/family";
 import { items } from "@/stores/items";
 import { detail } from "@/router/navigation";
@@ -13,21 +22,26 @@ import { clock } from "@/utils/dates";
 defineProps({ compact: Boolean });
 const route = useRoute();
 const { day } = useDay();
-const prompts = computed(
-  () =>
-    ({
-      Kalender: ["Tagesplan", "Morgen"],
-      Aufgaben: ["Offene Aufgaben", "Tagesplan"],
-    })[route.name] ?? ["Tagesplan", "Offene Aufgaben", "Abendessen"],
-);
+const pip = usePip();
+const prompts = computed(() => suggestions(route.name));
+const states = {
+  pending: "Wartet auf eure Bestätigung",
+  applying: "Wird übernommen …",
+  confirmed: "Übernommen",
+  cancelled: "Verworfen",
+  failed: "Status unklar. Bitte vor einem neuen Versuch prüfen.",
+};
 const thread = ref();
 watchPostEffect(() => {
-  if (thread.value && messages.value.length)
-    thread.value.scrollTop = thread.value.scrollHeight;
+  const count = pip.messages.value.length + (pip.thinking.value ? 1 : 0);
+  if (thread.value && count) thread.value.scrollTop = thread.value.scrollHeight;
 });
+function ask(q) {
+  pip.send(q, day.value);
+}
 </script>
 <template>
-  <section class="conversation">
+  <section class="conversation" aria-labelledby="pip-title">
     <div class="chat-head">
       <RouterLink
         :to="compact ? '/pip' : '/'"
@@ -36,12 +50,106 @@ watchPostEffect(() => {
         ><Expand v-if="compact" /><ArrowLeft v-else
       /></RouterLink>
       <PipMascot @click="thread.scrollTop = thread.scrollHeight" />
-      <h2>Pip</h2>
+      <h2 id="pip-title">Pip</h2>
     </div>
-    <div class="thread" ref="thread" aria-live="polite">
+    <div
+      class="thread"
+      ref="thread"
+      role="log"
+      aria-live="polite"
+      :aria-busy="pip.loading.value || pip.thinking.value"
+    >
       <p>Hallo {{ family[0] }}! Wie kann ich dir helfen?</p>
-      <div v-for="(m, n) in messages" :key="n">
-        <p :class="{ mine: m.mine }">{{ m.body }}</p>
+      <p v-if="pip.live && !pip.enabled.value" class="chat-note" role="status">
+        Pip ist ausgeschaltet. Zum Aktivieren den Anthropic-Schlüssel auf dem
+        Server hinterlegen und Kinly neu starten.
+      </p>
+      <p v-if="pip.loading.value" class="chat-note" role="status">
+        Unterhaltung wird geladen …
+      </p>
+      <div v-else-if="pip.error.value" class="chat-note error" role="alert">
+        <CircleAlert aria-hidden="true" />
+        <span>{{ pip.error.value.message }}</span>
+        <button type="button" @click="pip.retry()">
+          <RefreshCw aria-hidden="true" /> Erneut laden
+        </button>
+      </div>
+      <div
+        v-for="(m, n) in pip.messages.value"
+        :key="m.id ?? n"
+        class="message"
+      >
+        <p
+          v-if="m.body || m.mine"
+          :class="{
+            mine: m.mine,
+            failed: m.status === 'error',
+            sending: m.mine && m.status === 'pending',
+          }"
+        >
+          <span v-if="m.status === 'error' && !m.mine" class="sr-only"
+            >Fehler:
+          </span>
+          {{ m.body }}
+        </p>
+        <ul v-if="m.files?.length" class="files" aria-label="Dokumente">
+          <li v-for="file in m.files" :key="file.url">
+            <a :href="file.url" :download="file.name" class="file">
+              <span class="file-kind" aria-hidden="true">{{
+                fileKind(file.name)
+              }}</span>
+              <span class="file-name">{{ file.name }}</span>
+              <small>{{ fileSize(file.size) }}</small>
+              <Download aria-hidden="true" />
+              <span class="sr-only">herunterladen</span>
+            </a>
+          </li>
+        </ul>
+        <div
+          v-if="m.proposal"
+          class="proposal"
+          :class="m.proposal.state"
+          role="group"
+          :aria-label="'Vorschlag: ' + m.proposal.summary"
+        >
+          <CalendarCheck aria-hidden="true" />
+          <div>
+            <strong>{{ m.proposal.summary }}</strong>
+            <small>{{ states[m.proposal.state] }}</small>
+          </div>
+          <div v-if="m.proposal.state === 'pending'" class="proposal-actions">
+            <button
+              type="button"
+              :disabled="pip.deciding?.value"
+              @click="pip.decide(m.id, false)"
+            >
+              Verwerfen
+            </button>
+            <button
+              type="button"
+              class="primary"
+              :disabled="pip.deciding?.value"
+              @click="pip.decide(m.id, true)"
+            >
+              Übernehmen
+            </button>
+          </div>
+          <RouterLink
+            v-else-if="m.proposal.state === 'confirmed'"
+            :to="
+              m.proposal.resource === 'tasks'
+                ? '/aufgaben'
+                : { path: '/kalender', query: { datum: m.proposal.day ?? day } }
+            "
+            class="more"
+            >{{
+              m.proposal.resource === "tasks"
+                ? "Zu den Aufgaben"
+                : "Zum Kalender"
+            }}
+            <ArrowRight aria-hidden="true"
+          /></RouterLink>
+        </div>
         <div v-if="m.to" class="answer">
           <template v-for="entry in m.entries" :key="entry.id">
             <RouterLink
@@ -65,12 +173,24 @@ watchPostEffect(() => {
           /></RouterLink>
         </div>
       </div>
+      <p v-if="pip.thinking.value" class="typing" role="status">
+        <span class="sr-only">Pip schreibt …</span>
+        <i aria-hidden="true" /><i aria-hidden="true" /><i aria-hidden="true" />
+      </p>
     </div>
-    <div class="suggestions">
-      <button v-for="q in prompts" :key="q" @click="send(q, day)">
+    <div class="suggestions" aria-label="Vorschläge">
+      <button
+        v-for="q in prompts"
+        :key="q"
+        type="button"
+        :disabled="
+          pip.thinking.value || pip.sending.value || !pip.enabled.value
+        "
+        @click="ask(q)"
+      >
         {{ q }}
       </button>
     </div>
-    <ChatComposer />
+    <ChatComposer :session="pip" />
   </section>
 </template>

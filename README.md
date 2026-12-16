@@ -1,10 +1,52 @@
 # Kinly
 
-Familienplaner mit Vue 3, Pinia Colada und Bun. Auf dem Server ist ein
-gemeinsamer Google-Kalender die Quelle für alle Termine. Aufgaben, Familiennamen
-und Farbschema bleiben pro Browser gespeichert. Der Chat verwendet lokale
-Demoantworten. Der [Flue-Test mit Haiku 5.5](experiments/pip-flue/README.md)
-läuft separat.
+Kinly ist ein Familienplaner mit Vue 3, Pinia Colada und Bun. Auf dem VPS
+ist ein gemeinsamer Google-Kalender die Quelle für alle Termine. Aufgaben,
+Familienmitglieder, Pip-Nachrichten und Downloads speichert Bun mit Drizzle
+und `bun:sqlite`. Das Farbschema bleibt auf dem jeweiligen Gerät.
+
+## Lokal ausprobieren
+
+Mit Bun 1.4.5 aus dem Projektverzeichnis starten.
+
+```sh
+bun install --frozen-lockfile
+bun run local
+```
+
+[Kinly öffnen](http://127.0.0.1:3000) oder direkt die
+[Kinderansicht](http://127.0.0.1:3000/kinder) aufrufen. Der lokale Testkalender
+startet leer und lässt sich ohne Google verwenden. Termine und Aufgaben bleiben
+nach dem Neustart erhalten. Zum Beenden im Terminal Strg+C drücken.
+
+Der lokale Modus ist ausschließlich für den eigenen Rechner gedacht. Er
+verwendet keine Anmeldung. Nicht über einen Proxy oder Tunnel freigeben.
+Die Testdaten unter `.kinly/local` und die Browserdaten der Vite-Demo werden
+nicht in den späteren Familienkalender übernommen.
+
+## Pip aktivieren
+
+Für den Chat in der lokalen App oder auf dem VPS `ANTHROPIC_API_KEY` in
+`.env.local` oder der Serverumgebung setzen und Bun neu starten. Den Schlüssel
+nur auf dem Server speichern. Ohne Schlüssel bleiben Kalender und Aufgaben
+nutzbar. Die Eingabe für Pip ist dann deaktiviert.
+
+Pip verwendet Flue, Claude Haiku 5.5 und fünfminütiges Prompt-Caching.
+Über `/pip` oder das Eingabefeld auf der Startseite kann man beispielsweise
+„Was steht diese Woche an?“, „Verschiebe Schwimmen auf Freitag um 16 Uhr“
+oder „Erstelle unseren Wochenplan als Word und PDF“ eingeben.
+
+- Änderungen an Terminen und Aufgaben werden erst nach „Übernehmen“ ausgeführt.
+  Bei einem Versionskonflikt oder unterbrochener Bestätigung den aktuellen Stand
+  prüfen und gegebenenfalls einen neuen Vorschlag anfordern.
+- Word, PDF und PowerPoint entstehen über die gehosteten Dokumentwerkzeuge
+  von Anthropic. Einmalskripte laufen in der dortigen Ausführungsumgebung.
+  Der Agent erhält keinen Shell-Zugang zum VPS.
+- Alle angemeldeten Geräte sehen denselben Chat mit den letzten 50 Anfragen
+  und Antworten. Die Nachrichten, bis zu sechs vorherige Gesprächsrunden
+  und bei Bedarf Daten aus den Werkzeugen werden an Anthropic gesendet.
+  Auch der lokale Modus verwendet bei aktiviertem Pip die kostenpflichtige API.
+  Die App löscht die gespeicherten Gesprächsdaten und Dateien nicht automatisch.
 
 ## Google Kalender auf dem VPS
 
@@ -22,8 +64,7 @@ läuft separat.
 
 ```sh
 bun install --frozen-lockfile
-bun run check:calendar
-bun run build
+bun run check
 bun run start
 ```
 
@@ -37,8 +78,19 @@ Kinly liest Google direkt, aktualisiert offene Ansichten minütlich und lädt na
 jeder Änderung neu. Der Editor unterstützt ganztägige und zeitgebundene Termine.
 Zum Verschieben Datum oder Uhrzeit ändern oder einen Termin ziehen. Kinly behält
 die ID bei. Bei Serien bearbeitet man jeweils ein Vorkommen. Bei einem
-Versionskonflikt den Termin erneut öffnen. Die Familienmitglieder sollten auf
-allen Geräten in derselben Reihenfolge stehen.
+Versionskonflikt den Termin erneut öffnen. Unter „Meine Familie“ die
+Namen anpassen. Zuordnungen verwenden feste Plätze in der gemeinsamen Liste.
+
+Für die Serverdaten `KINLY_DATA_DIR` auf ein privates persistentes Verzeichnis
+außerhalb von `dist` setzen. Standard ist `.kinly` im Projektordner. Nur einen
+Bun-Prozess pro Haushalt starten. Für eine Sicherung den Prozess anhalten und
+das gesamte Unterverzeichnis `family` einschließlich beider SQLite-Datenbanken
+kopieren. Die eigentlichen Google-Termine liegen bei Google.
+
+Nach der Einrichtung einen Testtermin erstellen, in Google prüfen, in Kinly
+verschieben und wieder löschen. Zum Prüfen der Gegenrichtung einen Google-Termin
+ändern und die Kalenderseite neu laden. `bun run check` prüft die Anwendung
+mit simulierten Google- und Claude-Antworten und baut das Frontend.
 
 ## Lokale Demo
 
