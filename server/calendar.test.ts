@@ -37,7 +37,13 @@ test("create, read, edit, move across DST and delete one Google event", async ()
   });
   const created = await api(call("", "POST", example));
   expect(created.status).toBe(201);
-  expect(await created.json()).toEqual({ ...example, allDay: false, id, etag });
+  expect(await created.json()).toEqual({
+    ...example,
+    startMs: Date.parse("2026-03-26T15:30Z"),
+    allDay: false,
+    id,
+    etag,
+  });
   expect(requests[0].url).toBe(root);
   expect(requests[0].method).toBe("POST");
   expect(await requests[0].clone().json()).toMatchObject({

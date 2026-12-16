@@ -9,6 +9,7 @@ type Event = {
   etag: string;
   day: string;
   time: string;
+  startMs?: number;
   allDay: boolean;
   duration: number;
   title: string;

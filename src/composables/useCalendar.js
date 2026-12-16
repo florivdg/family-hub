@@ -16,6 +16,7 @@ export const calendarModes = /** @type {const} */ (["Tag", "Woche", "Monat"]);
  *   id: string | number,
  *   day: string,
  *   time: string,
+ *   startMs?: number,
  *   title: string,
  *   person: number,
  *   emoji: string,

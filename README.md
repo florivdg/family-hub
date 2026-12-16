@@ -188,6 +188,8 @@ unbekannten Pfaden `index.html` ausliefern (History-Modus).
 Im Kalender öffnet „Kinderansicht“ die Wochenübersicht unter `/kinder`.
 Sie zeigt die Termine von Montag bis Sonntag. „Heute“ führt zur aktuellen
 Woche zurück. Bei einem Datumswechsel aktualisiert sich die Ansicht automatisch.
+Vergangene Termine verblassen, laufende Termine bekommen einen grünen Rahmen
+und einen Punkt. Ganztägige Termine behalten bis zum Tagesende ihre Farbe.
 
 Die Kinderansicht übernimmt das Farbschema von Kinly. Ohne gespeicherte Auswahl
 folgt sie auch im laufenden Betrieb dem Tag- und Nachtmodus des Geräts. Ein Tipp

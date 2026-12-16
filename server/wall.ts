@@ -30,16 +30,19 @@ async function wallWeek(db: Database, services: Services, request: Request) {
     return Response.json({
       today: today.toString(),
       monday,
-      events: events.map(({ title, day, time, allDay, duration, emoji, person }) => ({
-        title,
-        day,
-        time,
-        allDay,
-        emoji,
-        person: people[person] ? person : -1,
-        duration: allDay ? duration : undefined,
-        initial: people[person]?.name.slice(0, 1),
-      })),
+      events: events.map(
+        ({ title, day, time, startMs, allDay, duration, emoji, person }) => ({
+          title,
+          day,
+          time,
+          allDay,
+          emoji,
+          person: people[person] ? person : -1,
+          startMs,
+          duration,
+          initial: people[person]?.name.slice(0, 1),
+        }),
+      ),
     });
   } catch {
     return deny(502);

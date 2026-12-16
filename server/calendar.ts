@@ -93,6 +93,7 @@ function eventTime(start: When, end: When) {
     return {
       day: at.toPlainDate().toString(),
       time: at.toPlainTime().toString({ smallestUnit: "minute" }),
+      startMs: at.epochMilliseconds,
       duration: Math.max(1, Math.round(length)),
       allDay: false,
     };

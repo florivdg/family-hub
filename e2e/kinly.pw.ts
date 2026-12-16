@@ -198,3 +198,39 @@ test("Pip guides the wall display to the next start and respects quiet settings"
   await page.getByLabel("Nächste Woche").click();
   await expect(page.locator(".guide, .up-next")).toHaveCount(0);
 });
+
+test("the wall updates past, now and next at minute boundaries without a reload", async ({
+  page,
+}) => {
+  const today = "2026-12-16";
+  const events = ["08:00", "10:00", "10:02", "11:30"].map((time, index) => ({
+    day: today,
+    time,
+    startMs: Date.parse(today + "T" + time + ":00+01:00"),
+    duration: index === 1 ? 2 : 30,
+    title: ["Kita", "Malen", "Reiten", "Spielen"][index],
+    emoji: "🎨",
+    person: -1,
+  }));
+  await page.clock.install({ time: new Date(today + "T09:59:40+01:00") });
+  await page.route("**/api/wall/week?*", (route) =>
+    route.fulfill({ json: { today, events } }),
+  );
+  await page.goto("/kinder#token=test");
+  const past = page.locator(".activity.past");
+  const current = page.locator('.activity[aria-current="time"]');
+  const next = page.locator(".up-next");
+  await expect(next).toHaveAttribute("title", "Malen");
+  await expect(past).toHaveCount(1);
+  await expect(current).toHaveCount(0);
+  await page.clock.fastForward(21000);
+  await expect(current).toHaveAttribute("title", "Malen");
+  await expect(next).toHaveAttribute("title", "Reiten");
+  await page.clock.fastForward(120000);
+  await expect(past).toHaveCount(2);
+  await expect(current).toHaveAttribute("title", "Reiten");
+  await expect(next).toHaveAttribute("title", "Spielen");
+  await expect(page.locator(".now-dot")).toBeVisible();
+  await expect(page.locator(".next-star")).toBeVisible();
+  await fits(page);
+});

@@ -310,6 +310,9 @@ test("a child can be assigned events, a revocable wall link can only read the li
         title: event.title,
         initial: "M",
         time: event.time,
+        duration: event.duration,
+        startMs: Temporal.ZonedDateTime.from(day + "T15:00[Europe/Berlin]")
+          .epochMilliseconds,
         person: 4,
         emoji: event.emoji,
         allDay: false,
@@ -322,9 +325,11 @@ test("a child can be assigned events, a revocable wall link can only read the li
   expect(Object.keys(events[0]).sort()).toEqual([
     "allDay",
     "day",
+    "duration",
     "emoji",
     "initial",
     "person",
+    "startMs",
     "time",
     "title",
   ]);

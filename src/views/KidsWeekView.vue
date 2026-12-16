@@ -6,19 +6,19 @@ import {
   calendarError,
 } from "@/composables/useGoogleCalendar";
 import KidsWeekBar from "@/components/calendar/KidsWeekBar.vue";
-import { dayKey, monday, shift } from "@/utils/dates";
+import { monday, shift } from "@/utils/dates";
 import { useWallWeek } from "@/composables/useWallWeek";
 import { schedule } from "@/stores/items";
 import KidsActivity from "@/components/calendar/KidsActivity.vue";
 import WeekPip from "@/components/calendar/WeekPip.vue";
 import { usePipChime } from "@/composables/usePipChime";
-import { guideTime, nextActivity } from "@/utils/weekGuide";
+import { activityState, guideDay, nextActivity } from "@/utils/weekGuide";
 import { serverMode } from "@/config";
 import "@fontsource-variable/nunito";
 
-const today = ref(dayKey(new Date()));
+const now = ref(Date.now());
+const today = ref(guideDay(serverMode, new Date(now.value)));
 const offset = ref(0);
-const clock = ref(guideTime(serverMode));
 const { sound, chime } = usePipChime();
 const props = defineProps({ wallToken: String });
 const wall = props.wallToken !== undefined;
@@ -48,10 +48,12 @@ const days = computed(() => {
 });
 const next = computed(() => {
   if (offset.value || wallError.value || unavailable.value) return undefined;
-  return nextActivity(days.value, today.value, clock.value);
+  return nextActivity(days.value, today.value, now.value);
 });
-function isNext(day, index) {
-  return next.value?.day === day && next.value?.index === index;
+function state(day, index) {
+  const target = next.value;
+  if (target && target.day === day.key && target.index === index) return "up-next";
+  return activityState(day.events[index], day.key, today.value, now.value);
 }
 const range = new Intl.DateTimeFormat("de-DE", {
   day: "numeric",
@@ -60,27 +62,36 @@ const range = new Intl.DateTimeFormat("de-DE", {
 });
 
 function refreshDay() {
-  clock.value = guideTime(serverMode);
+  now.value = Date.now();
   if (wall) {
     if (!document.hidden) void loadWall();
     return;
   }
-  const now = dayKey(new Date());
-  if (now !== today.value) {
-    today.value = now;
+  const date = guideDay(serverMode, new Date(now.value));
+  if (date !== today.value) {
+    today.value = date;
     offset.value = 0;
   }
 }
 
 let timer;
+function scheduleMinute() {
+  timer = setTimeout(
+    () => {
+      refreshDay();
+      scheduleMinute();
+    },
+    60_000 - (Date.now() % 60_000),
+  );
+}
 onMounted(() => {
-  timer = setInterval(refreshDay, 60_000);
+  scheduleMinute();
   document.addEventListener("visibilitychange", refreshDay);
   window.addEventListener("online", refreshDay);
 });
 onUnmounted(() => {
   kidsWeek.value = null;
-  clearInterval(timer);
+  clearTimeout(timer);
   document.removeEventListener("visibilitychange", refreshDay);
   window.removeEventListener("online", refreshDay);
 });
@@ -102,6 +113,7 @@ onUnmounted(() => {
         v-for="day in days"
         :key="day.key"
         class="day"
+        :class="{ elapsed: day.key < today }"
         :aria-current="day.current ? 'date' : undefined"
         :aria-label="day.name"
       >
@@ -121,7 +133,7 @@ onUnmounted(() => {
           <KidsActivity
             v-for="(event, index) in day.events"
             :key="event.id"
-            :up-next="isNext(day.key, index)"
+            :state="state(day, index)"
             :event="event"
             :wall="wall"
           />

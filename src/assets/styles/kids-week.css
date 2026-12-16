@@ -106,13 +106,36 @@
 .days:has(.visiting) .day[aria-current] h2 time {
   box-shadow: 0 0 0 0.11em #ffda73;
 }
+.elapsed h2 {
+  filter: saturate(0.5);
+  opacity: 0.8;
+}
+.activity.past {
+  --secondary: light-dark(#706b7e, #ada6bf);
+  color: var(--secondary);
+}
+.activity.past :deep(.symbol),
+.activity.past :deep(.avatars) {
+  filter: saturate(0.35);
+  opacity: 0.46;
+}
+.ongoing,
 .up-next {
+  margin-block: -1dvh;
+  padding-block: 1dvh;
   border-radius: 16px;
-  background: light-dark(#fff9e885, #ffdb7610);
+}
+.ongoing {
+  box-shadow: inset 0 0 0 2px light-dark(#27956f, #6bdab4);
+  background: light-dark(#def8eb, #193e39);
+}
+.up-next {
+  background: light-dark(#fff6db, #ffdb7615);
+  box-shadow: inset 0 0 0 1px light-dark(#edbd55, #eac15e73);
 }
 .days:has(.visiting) .up-next {
   outline: 3px solid light-dark(#edaa2d, #ffda73);
-  outline-offset: 2px;
+  outline-offset: -2px;
   background: light-dark(#fff4d5, #53412c);
 }
 .activities {
@@ -140,10 +163,21 @@
   width: 100%;
   height: 100%;
 }
+.activity :deep(.now-dot),
 .activity :deep(.next-star) {
   position: absolute;
   right: -14%;
   top: -8%;
+}
+.activity :deep(.now-dot) {
+  width: 28%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: light-dark(#11835e, #68edb6);
+  border: 2px solid light-dark(#fff, #193e39);
+  box-shadow: 0 0 0 3px light-dark(#249a7626, #68edb62b);
+}
+.activity :deep(.next-star) {
   width: 38%;
   height: auto;
   color: #ce7816;
@@ -231,8 +265,13 @@
   }
   .activities {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    margin: 0;
-    gap: 1dvh 0;
+    margin: 0.75dvh 1.4vw 0.75dvh 0.8vw;
+    gap: 1.6dvh 1vw;
+  }
+  .ongoing,
+  .up-next {
+    margin-block: -0.5dvh;
+    padding-block: 0.5dvh;
   }
   .activity {
     display: grid;
@@ -246,6 +285,7 @@
     margin: 0;
     grid-row: span 2;
   }
+  .activity :deep(.now-dot),
   .activity :deep(.next-star) {
     right: auto;
     left: -12%;

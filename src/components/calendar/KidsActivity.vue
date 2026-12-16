@@ -3,7 +3,15 @@ import { Star, UsersRound } from "@lucide/vue";
 import { personColor } from "@/utils/calendarDisplay";
 import MemberAvatar from "@/components/family/MemberAvatar.vue";
 import type { CalendarEvent } from "@/composables/useCalendar";
-defineProps<{ event: CalendarEvent; wall?: boolean; upNext?: boolean }>();
+import type { ActivityState } from "@/utils/weekGuide";
+defineProps<{ event: CalendarEvent; wall?: boolean; state: ActivityState }>();
+const labels = {
+  past: "Vorbei",
+  ongoing: "Jetzt",
+  "up-next": "Als Nächstes",
+  future: "",
+  "all-day": "",
+};
 const pictures: Record<string, string> = {
   "🎒": "backpack",
   "⚽": "soccer_ball",
@@ -34,7 +42,12 @@ const shortTitles: Record<string, string> = {
 };
 </script>
 <template>
-  <div class="activity" :class="{ 'up-next': upNext }" :title="event.title">
+  <div
+    class="activity"
+    :class="state"
+    :aria-current="state === 'ongoing' ? 'time' : undefined"
+    :title="event.title"
+  >
     <span class="symbol" aria-hidden="true">
       <img
         v-if="pictures[event.emoji]"
@@ -43,10 +56,11 @@ const shortTitles: Record<string, string> = {
         alt=""
       />
       <span v-else class="picture" aria-hidden="true">{{ event.emoji || "📅" }}</span>
-      <Star v-if="upNext" class="next-star" />
+      <Star v-if="state === 'up-next'" class="next-star" />
+      <span v-else-if="state === 'ongoing'" class="now-dot" />
     </span>
     <strong
-      ><span v-if="upNext" class="sr-only">Als Nächstes: </span
+      ><span v-if="labels[state]" class="sr-only">{{ labels[state] }}: </span
       >{{ shortTitles[event.title] ?? event.title }}</strong
     >
     <div class="who">
