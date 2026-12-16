@@ -9,6 +9,7 @@ const props = defineProps({
   gaze: { type: Object, required: true },
   active: Boolean,
   reaction: Number,
+  jumpPose: Function,
 });
 const emit = defineEmits(["ready"]);
 const pet = shallowRef(),
@@ -52,17 +53,27 @@ watch(
   },
 );
 
-function express(delta) {
+const standing = { lift: 0, lean: 0, stretch: 0, leaves: 0 };
+function currentJump() {
+  return props.jumpPose?.() ?? standing;
+}
+
+function express(delta, jump) {
   cheering = props.active ? cheering + delta : Infinity;
   const lift = cheering < 1.15 ? Math.sin((Math.PI * cheering) / 1.15) : 0;
   const wiggle = lift ? Math.sin(cheering * 16) * lift : 0;
-  body.value.wave(lift, wiggle * 0.34);
+  body.value.wave(Math.max(lift, jump.lift * 0.72), wiggle * 0.34, jump.lift);
   grin.value.visible = lift > 0.58;
   eyes.value.visible = !grin.value.visible;
-  pet.value.rotation.z += 0.12 * wiggle;
-  pet.value.scale.y += 0.045 * wiggle;
-  pet.value.scale.x = 1 - 0.035 * wiggle;
-  sprout.value.rotation.z -= 0.26 * wiggle;
+  const pose = pet.value;
+  pose.rotation.z += 0.12 * wiggle - jump.lean;
+  // Keep the soles planted while the body compresses. Widen in both
+  // horizontal axes to preserve volume, even through the landing.
+  const stretch = 1 + jump.stretch;
+  pose.position.y += jump.stretch * 0.92;
+  pose.scale.y = (pose.scale.y + 0.025 * wiggle) * stretch;
+  pose.scale.x = pose.scale.z = 1 / Math.sqrt(stretch);
+  sprout.value.rotation.z += jump.leaves - 0.2 * wiggle;
 }
 onBeforeRender(({ delta: frameTime }) => {
   if (!pet.value) return;
@@ -70,11 +81,12 @@ onBeforeRender(({ delta: frameTime }) => {
   const delta = Math.min(frameTime, 0.05);
   t += delta;
   const pose = pet.value;
+  const jump = currentJump();
   const breath = Math.sin(t * 1.72);
   pose.position.y = -0.14 + 0.034 * breath;
   pose.rotation.y = MathUtils.damp(
     pose.rotation.y,
-    props.gaze.x * 0.34 + 0.062 * Math.sin(t * 0.95),
+    props.gaze.x * 0.34 + 0.062 * Math.sin(t * 0.95) + jump.lean * 0.65,
     7,
     delta,
   );
@@ -93,7 +105,7 @@ onBeforeRender(({ delta: frameTime }) => {
   focus.y = MathUtils.damp(focus.y, 0.055 - props.gaze.y * 0.028, 14, delta);
   const blink = props.active ? Math.abs((t % 4.6) - 3.1) : 1;
   eyes.value.scale.y = 0.075 + 0.925 * MathUtils.smoothstep(blink, 0.014, 0.107);
-  if (props.reaction) express(delta);
+  if (props.reaction) express(delta, jump);
 });
 </script>
 <template>

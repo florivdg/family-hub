@@ -5,6 +5,7 @@ defineProps({
   gaze: { type: Object, required: true },
   active: Boolean,
   reaction: Number,
+  jumpPose: Function,
 });
 defineEmits(["ready", "error"]);
 </script>
@@ -23,6 +24,7 @@ defineEmits(["ready", "error"]);
       :gaze="gaze"
       :active="active"
       :reaction="reaction"
+      :jump-pose="jumpPose"
       @ready="$emit('ready')"
     />
   </TresCanvas>

@@ -191,7 +191,7 @@ test("Pip guides the wall display to the next start and respects quiet settings"
   await page.clock.fastForward(81000);
   await expect(page.locator(".guide.visiting")).toBeVisible();
   await expect(page.getByRole("status")).toBeEmpty();
-  await page.clock.fastForward(4100);
+  await page.clock.fastForward(5500);
   await expect(page.locator(".guide.visiting")).toHaveCount(0);
   await pip.click();
   await expect(page.locator(".guide.visiting")).toBeVisible();

@@ -3,10 +3,17 @@ import { vertexShader, fragmentShader } from "./velvet";
 import { shallowRef } from "vue";
 const body = { BODY: 1 };
 const arms = shallowRef(/** @type {import("three").Group[]} */ ([]));
-function wave(lift, flutter) {
+const feet = shallowRef(/** @type {import("three").Mesh[]} */ ([]));
+function wave(lift, flutter, tuck) {
   for (const arm of arms.value) {
     const side = Math.sign(arm.position.x);
     arm.rotation.z = side * lift * (1.45 + side * flutter);
+  }
+  for (const foot of feet.value) {
+    const side = Math.sign(foot.position.x);
+    foot.position.y = -0.778 + tuck * 0.095;
+    foot.rotation.z = side * (0.17 + tuck * 0.44);
+    foot.rotation.x = 0.1 + tuck * 0.45;
   }
 }
 defineExpose({ wave });
@@ -35,6 +42,7 @@ defineExpose({ wave });
       </TresMesh>
     </TresGroup>
     <TresMesh
+      ref="feet"
       :position="[s * 0.405, -0.778, 0.27]"
       :rotation="[0.1, 0, s * 0.17]"
       :scale="[0.213, 0.145, 0.226]"

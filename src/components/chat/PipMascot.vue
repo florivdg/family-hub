@@ -15,6 +15,7 @@ const props = defineProps({
   decorative: Boolean,
   label: { type: String, default: "Mit Pip chatten" },
   reaction: Number,
+  jumpPose: Function,
   resting: Boolean,
 });
 defineEmits(["click"]);
@@ -119,6 +120,7 @@ function look(e) {
         v-if="loaded && !failed && !still"
         :active="active && !resting"
         :reaction="reaction"
+        :jump-pose="jumpPose"
         :gaze="gaze"
         @ready="ready = true"
         @error="failed = true"

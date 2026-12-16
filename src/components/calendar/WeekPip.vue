@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch } from "vue";
+import { onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import PipMascot from "@/components/chat/PipMascot.vue";
 import { hop } from "./pipHop";
 
@@ -11,7 +11,7 @@ const reaction = ref(0);
 const playing = ref(false);
 const resting = ref(false);
 const announcement = ref("");
-let animation: Animation | undefined;
+const trip = shallowRef<ReturnType<typeof hop>>();
 let idle: number | undefined;
 let end: number | undefined;
 let visible = false;
@@ -36,11 +36,19 @@ function schedule() {
 
 function stop() {
   clearTimeout(end);
-  animation?.cancel();
-  animation = undefined;
+  trip.value?.animation.cancel();
+  trip.value = undefined;
   resting.value = true;
   playing.value = false;
   announcement.value = "";
+}
+
+function restAfterJump() {
+  clearTimeout(end);
+  const flight = trip.value;
+  const remaining = flight ? flight.duration - Number(flight.animation.currentTime) : 0;
+  end = window.setTimeout(stop, Math.max(1800, remaining) + 60);
+  schedule();
 }
 
 function play(guide: boolean) {
@@ -50,19 +58,16 @@ function play(guide: boolean) {
   playing.value = true;
   resting.value = false;
   reaction.value++;
-  if (!still()) animation = hop(element, guide);
-  end = window.setTimeout(stop, 3800);
-  schedule();
+  if (!still()) trip.value = hop(element, guide);
+  restAfterJump();
 }
 
 function tap() {
   emit("tap");
   // A second tap in mid-air gets a fresh smile without teleporting Pip home.
-  if (animation?.playState === "running") {
+  if (trip.value?.animation.playState === "running") {
     reaction.value++;
-    clearTimeout(end);
-    end = window.setTimeout(stop, 3800);
-    schedule();
+    restAfterJump();
   } else play(true);
   announcement.value =
     "Heute ist " +
@@ -104,6 +109,7 @@ onUnmounted(() => {
       follow-cursor
       :label="nextLabel ? 'Pip zeigt heute und den nächsten Termin' : 'Pip zeigt heute'"
       :reaction="reaction"
+      :jump-pose="trip?.pose"
       :resting="resting"
       @click="tap"
     />
