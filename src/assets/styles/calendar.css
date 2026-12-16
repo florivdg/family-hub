@@ -159,3 +159,116 @@
   background: var(--accent);
   color: var(--contrast);
 }
+
+/* The phone agenda shares filters and routes with the desktop calendar. */
+.calendar .phone-calendar {
+  padding: 14px 16px 8px;
+  border-radius: 24px;
+}
+.phone-calendar .calendar-tools {
+  flex-wrap: nowrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.phone-calendar .segments {
+  flex: 1;
+  flex-wrap: nowrap;
+  gap: 2px;
+  border-radius: 16px;
+}
+.phone-calendar .segments button {
+  padding: 0 6px;
+  height: 38px;
+  border-radius: 13px;
+  flex: 1;
+}
+.phone-calendar .segments .selected {
+  background: var(--surface);
+  box-shadow: 0 1px 5px #45266b18;
+}
+.person-filter {
+  gap: 4px;
+  color: var(--accent);
+  max-width: 32%;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.person-filter span:not(.avatars) {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.person-filter svg:last-child {
+  width: 15px;
+}
+.period {
+  display: flex;
+  align-items: center;
+}
+.period label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  gap: 4px;
+  min-height: 44px;
+}
+.period label svg {
+  width: 15px;
+}
+.period input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  margin: 0;
+  height: 100%;
+  padding: 0;
+}
+.period label:focus-within {
+  outline: 2px solid var(--accent);
+}
+.period button {
+  min-width: 40px;
+  height: 44px;
+}
+.period .today {
+  margin-left: auto;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 650;
+  padding-inline: 8px;
+}
+.agenda {
+  border-top: 1px solid var(--line);
+  padding-block: 12px 6px;
+}
+.agenda .heading span {
+  font-size: 14px;
+  color: var(--muted);
+}
+.agenda .heading button {
+  width: 42px;
+  height: 42px;
+}
+.agenda-empty {
+  color: var(--muted);
+  font-size: 15px;
+  padding: 4px 0 12px;
+}
+@media (max-width: 370px) {
+  .calendar .phone-calendar {
+    padding-inline: 10px;
+  }
+  .person-filter span:not(.avatars) {
+    display: none;
+  }
+  .period label {
+    font-size: 15px;
+  }
+  .period button {
+    min-width: 34px;
+  }
+}

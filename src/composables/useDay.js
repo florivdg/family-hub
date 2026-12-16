@@ -1,6 +1,7 @@
 import { computed } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { today, dayKey } from "@/utils/dates";
+import { today } from "@/stores/clock";
+import { dayKey } from "@/utils/dates";
 import { items } from "@/stores/items";
 
 export function useDay() {
@@ -16,14 +17,17 @@ export function useDay() {
       /^\d{4}-\d{2}-\d{2}$/.test(value) &&
       dayKey(new Date(`${value}T12:00`)) === value
       ? value
-      : today;
+      : today.value;
   });
-  const queryFor = (value) => (value === today ? {} : { datum: value });
+  const queryFor = (value) => (value === today.value ? {} : { datum: value });
   function selectDay(value) {
     if (value)
       router.push({
         path: route.name === "Termin" ? "/kalender" : route.path,
-        query: { ...route.query, datum: value === today ? undefined : value },
+        query: {
+          ...route.query,
+          datum: value === today.value ? undefined : value,
+        },
       });
   }
   return { day, selectDay, queryFor };

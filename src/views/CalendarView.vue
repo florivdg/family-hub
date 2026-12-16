@@ -1,4 +1,6 @@
 <script setup>
+import PhoneCalendar from "@/components/calendar/PhoneCalendar.vue";
+import { usePhone } from "@/composables/usePhone";
 import CalendarFilters from "@/components/calendar/CalendarFilters.vue";
 import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
@@ -6,12 +8,13 @@ import { ChevronLeft, ChevronRight, Plus } from "@lucide/vue";
 import { moveEvent } from "@/stores/items";
 import { serverMode } from "@/config";
 import { useEventWrite } from "@/composables/useGoogleCalendar";
-import { today } from "@/utils/dates";
+import { today } from "@/stores/clock";
 import { dateLabel } from "@/utils/calendarDisplay";
 import { useCalendar } from "@/composables/useCalendar";
 import MonthGrid from "@/components/calendar/MonthGrid.vue";
 import TimelineHeader from "@/components/calendar/TimelineHeader.vue";
 import TimelineHours from "@/components/calendar/TimelineHours.vue";
+const phone = usePhone();
 const route = useRoute();
 const { mode, day, selectDay, person, days, heading, move, update, create } =
   useCalendar();
@@ -46,7 +49,8 @@ watch(
 );
 </script>
 <template>
-  <article>
+  <PhoneCalendar v-if="phone" />
+  <article v-else>
     <CalendarFilters :mode="mode" :person="person" @update="update" />
     <div class="heading">
       <h2>{{ heading }}</h2>

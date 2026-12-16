@@ -2,7 +2,7 @@ import { computed, onUnmounted, ref, watchEffect } from "vue";
 import { useMutation, useQuery, useQueryCache } from "@pinia/colada";
 import { useRoute } from "vue-router";
 import { useDay } from "./useDay";
-import { dayKey } from "@/utils/dates";
+import { today } from "@/stores/clock";
 import { family } from "@/stores/family";
 import { serverMode } from "@/config";
 import { googleEvents } from "@/stores/items";
@@ -31,7 +31,7 @@ async function request(path, options) {
 export function useGoogleCalendar() {
   const route = useRoute();
   const { day } = useDay();
-  const today = ref(dayKey(new Date()));
+
   const active = computed(() =>
     route.meta.standalone ? (kidsWeek.value ?? today.value) : day.value,
   );
@@ -60,7 +60,6 @@ export function useGoogleCalendar() {
     googleEvents.value = [...entries.values()];
   });
   const timer = setInterval(() => {
-    today.value = dayKey(new Date());
     if (!document.hidden) {
       visible.refresh();
       current.refresh();

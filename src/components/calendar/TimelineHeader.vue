@@ -2,7 +2,7 @@
 import { personColor } from "@/utils/calendarDisplay";
 import { useCalendar } from "@/composables/useCalendar";
 import { computed } from "vue";
-import { today } from "@/utils/dates";
+import { today } from "@/stores/clock";
 import { dateLabel } from "@/utils/calendarDisplay";
 const dragged = defineModel("dragged");
 defineEmits(["drop"]);

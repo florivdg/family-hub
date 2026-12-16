@@ -2,6 +2,8 @@ import { ref, watch } from "vue";
 export const dark = ref(document.documentElement.dataset.theme === "dark");
 watch(dark, (value) => {
   document.documentElement.dataset.theme = value ? "dark" : "light";
+  const theme = document.querySelector('meta[name="theme-color"]');
+  if (theme) theme.content = value ? "#14121b" : "#ffffff";
   localStorage.setItem("kinly-theme", document.documentElement.dataset.theme);
 });
 

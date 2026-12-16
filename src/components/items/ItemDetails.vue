@@ -84,7 +84,10 @@ function change(e, key) {
 </script>
 <template>
   <form v-if="item" class="editor" @submit.prevent="save">
-    <h2>{{ heading }}</h2>
+    <div class="editor-title">
+      <h2>{{ heading }}</h2>
+      <button class="pill primary" :disabled="isLoading">Speichern</button>
+    </div>
     <label
       >Titel<input
         ref="title"
@@ -115,7 +118,7 @@ function change(e, key) {
         placeholder="Notiz hinzufügen …"
       />
     </label>
-    <button class="pill primary" :disabled="isLoading">
+    <button class="pill primary editor-submit" :disabled="isLoading">
       {{ saveLabel }}
     </button>
     <button type="button" v-if="!fresh" :disabled="isLoading" @click="erase">

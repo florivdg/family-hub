@@ -9,7 +9,9 @@
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  padding: 4dvh 2.5vw;
+  padding: max(4dvh, env(safe-area-inset-top))
+    max(2.5vw, env(safe-area-inset-right))
+    max(4dvh, env(safe-area-inset-bottom)) max(2.5vw, env(safe-area-inset-left));
   background: linear-gradient(#fffbf5, #fff 42%);
   color: var(--ink);
   font:
@@ -168,7 +170,10 @@
 }
 @media (orientation: portrait), (max-width: 767px) {
   .kids-week {
-    padding: 2.5dvh 2vw;
+    padding: max(2.5dvh, env(safe-area-inset-top))
+      max(2vw, env(safe-area-inset-right))
+      max(2.5dvh, env(safe-area-inset-bottom))
+      max(2vw, env(safe-area-inset-left));
   }
   .days {
     grid-template-columns: minmax(0, 1fr);

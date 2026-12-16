@@ -1,7 +1,8 @@
 import { currentParent } from "./session";
 import { ref, watch } from "vue";
 import { dateLabel } from "@/utils/calendarDisplay";
-import { shift, today } from "@/utils/dates";
+import { today } from "./clock";
+import { shift } from "@/utils/dates";
 import { serverMode } from "@/config";
 import { tasks, schedule } from "./items";
 
@@ -119,12 +120,12 @@ export const suggestions = (route) =>
         Aufgaben: ["Offene Aufgaben", "Tagesplan"],
       }[route] ?? ["Tagesplan", "Offene Aufgaben", "Abendessen"]);
 
-export function send(q, context = today) {
+export function send(q, context = today.value) {
   if (!q.trim()) return;
   const when = /\bmorgen\b/i.test(q)
-    ? shift(today, 1)
+    ? shift(today.value, 1)
     : /heute/i.test(q)
-      ? today
+      ? today.value
       : context;
   const list = schedule(when);
   let reply = {

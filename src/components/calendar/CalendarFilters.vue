@@ -1,8 +1,10 @@
 <script setup>
+import { Users, ChevronDown } from "@lucide/vue";
+import BasePopover from "@/components/ui/BasePopover.vue";
 import { family } from "@/stores/family";
 import { personColor } from "@/utils/calendarDisplay";
 import MemberAvatar from "@/components/family/MemberAvatar.vue";
-defineProps({ mode: String, person: Number });
+defineProps({ mode: String, person: Number, compact: Boolean });
 defineEmits(["update"]);
 </script>
 <template>
@@ -11,13 +13,41 @@ defineEmits(["update"]);
       <button
         v-for="v in ['Tag', 'Woche', 'Monat']"
         :key="v"
+        :aria-pressed="v === mode"
         :class="{ selected: v === mode }"
         @click="$emit('update', { ansicht: v })"
       >
         {{ v }}
       </button>
     </div>
-    <div class="filters">
+    <BasePopover
+      v-if="compact"
+      :label="'Filtern: ' + (family[person] ?? 'Alle')"
+      trigger="person-filter"
+    >
+      <template #icon
+        ><Users v-if="person === null" /><MemberAvatar
+          v-else
+          :person="person" /><span>{{ family[person] ?? "Alle" }}</span
+        ><ChevronDown
+      /></template>
+      <button
+        :class="{ selected: person === null }"
+        @click="$emit('update', { person: undefined })"
+      >
+        <Users />Alle
+      </button>
+      <button
+        v-for="(name, n) in family"
+        :aria-label="name"
+        :key="n"
+        :class="{ selected: person === n }"
+        @click="$emit('update', { person: n })"
+      >
+        <MemberAvatar :person="n" />{{ name }}
+      </button>
+    </BasePopover>
+    <div v-else class="filters">
       <button
         :class="{ selected: person === null }"
         @click="$emit('update', { person: undefined })"

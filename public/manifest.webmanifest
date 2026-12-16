@@ -1,0 +1,23 @@
+{
+  "id": "/",
+  "name": "Kinly Familienplaner",
+  "short_name": "Kinly",
+  "description": "Kalender, Aufgaben und Pip für deine Familie.",
+  "lang": "de",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f8f6ff",
+  "theme_color": "#352159",
+  "icons": [
+    { "src": "/icons/kinly-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/kinly-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/kinly-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Kalender", "url": "/kalender" },
+    { "name": "Termin erstellen", "url": "/kalender/termin/neu" },
+    { "name": "Aufgaben", "url": "/aufgaben" },
+    { "name": "Chat mit Pip", "url": "/pip" }
+  ]
+}

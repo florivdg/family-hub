@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Kinly · Keine Verbindung</title>
+  <style>
+    :root {color-scheme:light dark; font: 16px system-ui; color:light-dark(#24202e,#f8f6ff);background:light-dark(#f8f6ff,#211e2c)}
+    body {display:grid;place-items:center;min-height:100dvh;margin:0;text-align:center}
+    main {padding:24px; max-width:20rem}
+    h1 {font-size:1.55rem;letter-spacing:-.04em}
+    p {line-height:1.5;margin:0 auto 24px}
+    button {background:#7041bf;font:inherit;font-weight:600;color:white;border:0;border-radius:26px;padding:14px 22px;cursor:pointer}
+  </style>
+</head>
+<body>
+  <main>
+    <svg viewBox="0 0 40 40" width="72" aria-hidden="true">
+      <circle cx="20" cy="20" r="19" fill="#b89bff"/>
+      <path d="M14 17v2m12-2v2m-10 5q4 5 8 0" fill="none" stroke="#2a1944" stroke-width="2.6" stroke-linecap="round"/>
+    </svg>
+    <h1>Kinly ist offline</h1>
+    <p>Für deinen Familienplan brauchst du eine Internetverbindung.</p>
+    <button type="button" onclick="location.reload()">Erneut versuchen</button>
+  </main>
+  <script>window.addEventListener("online", () => location.reload());</script>
+</body>
+</html>

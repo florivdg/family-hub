@@ -2,7 +2,7 @@
 import { personColor } from "@/utils/calendarDisplay";
 import { useCalendar } from "@/composables/useCalendar";
 import { Plus } from "@lucide/vue";
-import { today } from "@/utils/dates";
+import { today } from "@/stores/clock";
 const dragged = defineModel("dragged");
 defineEmits(["drop"]);
 const { day, days, events, update, link, create } = useCalendar();

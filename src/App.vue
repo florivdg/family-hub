@@ -1,4 +1,5 @@
 <script setup>
+import { useClock } from "@/stores/clock";
 import { computed } from "vue";
 import SidePanel from "@/components/layout/SidePanel.vue";
 import { happy } from "@/stores/ui";
@@ -12,6 +13,7 @@ import { useWorkspace } from "@/composables/useWorkspace";
 import AppHeader from "@/components/layout/AppHeader.vue";
 import AppToast from "@/components/ui/AppToast.vue";
 import PipMascot from "@/components/chat/PipMascot.vue";
+useClock();
 const { section, panel, closePanel } = useWorkspace();
 const single = computed(() => !["Start", "Pip"].includes(section.value));
 

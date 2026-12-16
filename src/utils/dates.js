@@ -12,5 +12,4 @@ function shift(day, n) {
 function monday(d) {
   return shift(d, -((new Date(d + "T12:00").getDay() + 6) % 7));
 }
-const today = dayKey(new Date());
-export { dayKey, shift, monday, today };
+export { dayKey, shift, monday };

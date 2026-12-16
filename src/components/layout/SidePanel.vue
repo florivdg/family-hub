@@ -7,6 +7,7 @@ defineEmits(["close"]);
 <template>
   <aside
     class="drawer"
+    :class="{ details: $route.params.id }"
     :aria-label="$route.params.id ? 'Details' : 'Chat mit Pip'"
   >
     <div class="heading">

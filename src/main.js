@@ -1,3 +1,4 @@
+import { setupPwa } from "./pwa";
 import { createApp } from "vue";
 import { createPinia } from "pinia";
 import { PiniaColada } from "@pinia/colada";
@@ -33,6 +34,7 @@ async function start() {
       createApp(Week, { wallToken: token }).mount("#root");
       return;
     }
+    setupPwa();
     window.addEventListener("storage", (e) => {
       if (e.key === AUTH_CHANGE_KEY) reload();
     });

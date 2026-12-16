@@ -2,7 +2,7 @@
 import { currentParent } from "@/stores/session";
 import { computed } from "vue";
 import { schedule, tasks } from "@/stores/items";
-import { today } from "@/utils/dates";
+import { today, hour } from "@/stores/clock";
 import { family } from "@/stores/family";
 import { happy } from "@/stores/ui";
 import PipMascot from "@/components/chat/PipMascot.vue";
@@ -10,10 +10,11 @@ import ChatComposer from "@/components/chat/ChatComposer.vue";
 import AgendaPreview from "@/components/calendar/AgendaPreview.vue";
 import ItemChecklist from "@/components/items/ItemChecklist.vue";
 import { openChat } from "@/router/navigation";
-const hour = new Date().getHours();
-const greeting =
-  hour < 11 ? "Guten Morgen" : hour < 18 ? "Hallo" : "Guten Abend";
-const count = computed(() => schedule(today).length);
+
+const greeting = computed(() =>
+  hour.value < 11 ? "Guten Morgen" : hour.value < 18 ? "Hallo" : "Guten Abend",
+);
+const count = computed(() => schedule(today.value).length);
 const pending = computed(() => tasks().filter((i) => !i.done).length);
 </script>
 <template>

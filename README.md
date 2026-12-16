@@ -125,6 +125,26 @@ verschieben und wieder löschen. Zum Prüfen der Gegenrichtung einen Google-Term
 ändern und die Kalenderseite neu laden. `bun run check` prüft die Anwendung
 mit simulierten Google- und Claude-Antworten und baut das Frontend.
 
+## Auf dem Smartphone installieren
+
+Die HTTPS-Adresse von Kinly im Browser öffnen und als Elternteil anmelden.
+Unter „Einstellungen → Kinly installieren“ erscheint der Installationsdialog
+oder eine Anleitung für den Browser. Auf dem iPhone in Safari „Teilen“ und
+„Zum Home-Bildschirm“ verwenden. Die installierte App startet auf der Startseite.
+Für das Wanddisplay weiterhin den eigenen Link als Lesezeichen speichern.
+
+Am Smartphone zeigt der Kalender eine Tagesliste mit Datumsleiste.
+Die Punkte markieren Termine. „Woche“ zeigt alle sieben Tage untereinander,
+„Monat“ die Monatsübersicht mit den Terminen des ausgewählten Tages.
+Über das Plus neben dem Tag legt man einen Termin an. Pip ist unten direkt
+erreichbar.
+
+Die App benötigt eine Verbindung zum Server. Der Service Worker speichert nur
+die öffentliche Offline-Seite. Kalender, Fotos, Chats und Downloads werden
+nicht in den Offline-Cache geschrieben. Bei Verbindungsverlust während des Starts
+kann man dieselbe Seite erneut laden. Beim Ändern der Offline-Seite auch die
+Cache-Version in `public/sw.js` erhöhen.
+
 ## Lokale Demo
 
 Vite startet die Demo mit lokalen Beispieldaten ohne Verbindung zu Google.

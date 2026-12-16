@@ -50,6 +50,8 @@ export function httpHandler({
     if (request.method !== "GET" && request.method !== "HEAD")
       return new Response(null, { status: 405 });
     const name = pathname.slice(1);
+    if (name === "sw.js" || name === "manifest.webmanifest")
+      return pwaFile(name, files);
     if (name !== "index.html" && files.has(name))
       return new Response(Bun.file("dist/" + name));
     return new Response(index, {
@@ -77,4 +79,17 @@ export function httpHandler({
     if (/^\/\d+\.jpg$/.test(pathname)) return photo(request, pathname);
     return serveFile(request, pathname);
   };
+}
+
+function pwaFile(name: string, files: Set<string>) {
+  if (!files.has(name)) return new Response(null, { status: 404 });
+  return new Response(Bun.file("dist/" + name), {
+    headers: {
+      "Content-Type":
+        name === "sw.js"
+          ? "text/javascript; charset=utf-8"
+          : "application/manifest+json",
+      "Cache-Control": "no-cache",
+    },
+  });
 }

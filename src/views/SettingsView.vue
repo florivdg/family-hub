@@ -1,4 +1,5 @@
 <script setup>
+import InstallApp from "@/components/InstallApp.vue";
 import { ChevronRight } from "@lucide/vue";
 import { dark } from "@/stores/ui";
 import { currentParent } from "@/stores/session";
@@ -18,6 +19,7 @@ import WallLinks from "@/components/WallLinks.vue";
       <RouterLink class="row" to="/pip"
         >Chat mit Pip <ChevronRight
       /></RouterLink>
+      <InstallApp v-if="currentParent" />
     </div>
   </article>
   <template v-if="currentParent">

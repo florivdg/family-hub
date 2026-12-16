@@ -1,4 +1,5 @@
-import { today, shift, monday } from "@/utils/dates";
+import { dayKey, shift, monday } from "@/utils/dates";
+const today = dayKey(new Date());
 const seed = [
   {
     title: "Kinder zur Schule bringen",

@@ -2,12 +2,20 @@
 <html lang="de">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="theme-color" content="#ffffff" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Kinly" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/kinly-180.png" />
     <title>Kinly · Familienplaner</title>
     <script>
       document.documentElement.dataset.theme =
         localStorage.getItem("kinly-theme") ??
         (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      if (document.documentElement.dataset.theme === "dark")
+        document.querySelector('meta[name="theme-color"]').content = "#14121b";
     </script>
     <link
       rel="icon"

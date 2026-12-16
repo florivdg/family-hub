@@ -18,7 +18,7 @@ import {
 
 import { dark } from "@/stores/ui";
 import { schedule } from "@/stores/items";
-import { today } from "@/utils/dates";
+import { today } from "@/stores/clock";
 import { detail } from "@/router/navigation";
 import MemberAvatar from "@/components/family/MemberAvatar.vue";
 import BasePopover from "@/components/ui/BasePopover.vue";
@@ -33,7 +33,7 @@ const unread = ref(true);
 <template>
   <header>
     <RouterLink class="brand" to="/"> <KinlyLogo />kinly </RouterLink>
-    <nav>
+    <nav aria-label="Hauptnavigation">
       <RouterLink
         v-for="(icon, name) in navigation"
         :key="name"
@@ -42,6 +42,9 @@ const unread = ref(true);
       >
         <component :is="icon" />{{ name }}
       </RouterLink>
+      <RouterLink class="pip-tab" to="/pip"
+        ><img src="/pip.webp" width="27" height="27" alt="" />Pip</RouterLink
+      >
     </nav>
     <div class="tools">
       <button

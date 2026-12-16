@@ -602,114 +602,13 @@ select {
     gap: 4px;
   }
 }
-@media (max-width: 760px) {
-  header {
-    display: flex;
-    justify-content: space-between;
-    padding: 15px 5%;
-  }
-  .brand {
-    font-size: 26px;
-  }
-  .brand svg {
-    width: 32px;
-  }
-  nav {
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    border-radius: 0;
-    background: var(--surface);
-    box-shadow: 0 -1px 12px #24153512;
-    z-index: 3;
-    justify-content: space-evenly;
-    padding: 8px 4px max(8px, env(safe-area-inset-bottom));
-  }
-  nav a {
-    flex-direction: column;
-    height: 54px;
-    font-size: 12px;
-    gap: 4px;
-    flex: 1;
-    padding: 0;
-  }
-  nav .active {
-    box-shadow: none;
-    background: var(--tint);
-  }
-  main {
-    padding-bottom: 100px;
-    max-width: 540px;
-  }
-  .grid {
-    grid-template-columns: 1fr;
-  }
-  .welcome {
-    padding: 12px 0 24px;
-  }
-  .pip {
-    width: 106px;
-    margin-bottom: 18px;
-  }
-  h1 {
-    font-size: clamp(26px, 7.8vw, 36px);
-  }
-  .welcome p {
-    font-size: 15px;
-    margin: 7px 0 20px;
-  }
-  .composer {
-    padding: 7px;
-    gap: 11px;
-  }
-  .composer .circle {
-    width: 38px;
-    height: 38px;
-  }
-  .composer input {
-    font-size: 16px;
-  }
-  h2 {
-    font-size: 19px;
-  }
-  .date {
-    font-size: 13px;
-  }
-  .row {
-    font-size: 15px;
-    gap: 10px;
-  }
-  .event {
-    min-height: 65px;
-  }
-  .emoji {
-    width: 38px;
-    height: 38px;
-    font-size: 20px;
-  }
-  .avatars img {
-    height: 29px;
-    width: 29px;
-  }
-  .tools img {
-    width: 38px;
-    height: 38px;
-  }
-  .single,
-  .page {
-    margin-top: 20px;
-  }
-  .single article .heading {
-    flex-wrap: wrap;
-  }
-  .choices button {
-    padding: 4px;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   * {
     animation: none !important;
     transition: none !important;
   }
+}
+.pip-tab,
+.editor-title button {
+  display: none;
 }

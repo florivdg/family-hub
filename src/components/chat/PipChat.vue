@@ -1,4 +1,5 @@
 <script setup>
+import { useChatViewport } from "@/composables/useChatViewport";
 import ChatStatus from "@/components/chat/ChatStatus.vue";
 import { ref, computed, watch, nextTick } from "vue";
 import { useRoute } from "vue-router";
@@ -15,6 +16,7 @@ defineProps({ compact: Boolean });
 const route = useRoute();
 const { day } = useDay();
 const pip = usePip();
+useChatViewport();
 const prompts = computed(() => suggestions(route.name));
 const thread = ref();
 // Keep the reading position on refresh and when prepending older messages.
@@ -87,7 +89,7 @@ function ask(q) {
         <i aria-hidden="true" /><i aria-hidden="true" /><i aria-hidden="true" />
       </p>
     </div>
-    <div class="suggestions" aria-label="Vorschläge">
+    <div v-if="pip.enabled.value" class="suggestions" aria-label="Vorschläge">
       <button
         v-for="q in prompts"
         :key="q"

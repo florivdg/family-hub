@@ -80,7 +80,8 @@ test("Google mode reads fresh events, syncs shared tasks and invalidates after w
   const original = globalThis.fetch;
   const stored = mockBrowser();
   const { schedule, tasks, addItem } = await import("@/stores/items");
-  const { today } = await import("@/utils/dates");
+  const { dayKey } = await import("@/utils/dates");
+  const today = dayKey(new Date());
   const { actions, calls, router, kidsWeek, household, close } =
     await calendarHarness();
   const flush = () => Bun.sleep(10);

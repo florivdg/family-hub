@@ -1,9 +1,9 @@
 <script setup>
 import { ChevronLeft, ChevronRight, ArrowRight } from "@lucide/vue";
-import { dateLabel, clock } from "@/utils/calendarDisplay";
-import { eventIcons } from "@/utils/calendarDisplay";
+import { dateLabel } from "@/utils/calendarDisplay";
+import AgendaEvent from "./AgendaEvent.vue";
 import { useCalendar } from "@/composables/useCalendar";
-import MemberAvatar from "@/components/family/MemberAvatar.vue";
+
 const { day, heading, move, queryFor, events, link, create } = useCalendar();
 </script>
 <template>
@@ -21,20 +21,12 @@ const { day, heading, move, queryFor, events, link, create } = useCalendar();
       </div>
     </div>
     <div class="rows">
-      <RouterLink
+      <AgendaEvent
         v-for="i in events(day).slice(0, 3)"
         :key="i.id"
-        class="row event"
+        :event="i"
         :to="link(i.id, day)"
-      >
-        <span class="emoji" :class="'color' + eventIcons.indexOf(i.emoji)">{{
-          i.emoji
-        }}</span>
-        <span class="label"
-          >{{ i.title
-          }}<small>{{ i.allDay ? "Ganztags" : clock(i.time) }}</small></span
-        ><MemberAvatar :person="i.person" />
-      </RouterLink>
+      />
       <button v-if="!events(day).length" class="empty" @click="create(day)">
         Noch nichts geplant. Termin hinzufügen
       </button>

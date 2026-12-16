@@ -21,7 +21,7 @@ const placeholder = computed(() =>
   listening.value
     ? "Ich höre zu …"
     : !pip.enabled.value
-      ? "Pip ist gerade ausgeschaltet"
+      ? "Pip ist aus"
       : pip.thinking.value
         ? "Pip antwortet gleich …"
         : "Frag Pip etwas …",
@@ -69,7 +69,8 @@ function submit() {
     />
     <button
       type="button"
-      :disabled="listening || !pip.enabled.value"
+      v-if="pip.enabled.value"
+      :disabled="listening"
       aria-label="Nachricht diktieren"
       @click="voice"
     >

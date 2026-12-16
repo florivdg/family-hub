@@ -1,9 +1,11 @@
+import { relativeDay } from "@/stores/clock";
 import { computed } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useDay } from "./useDay";
 import { family } from "@/stores/family";
 import { schedule } from "@/stores/items";
-import { today, shift, dayKey, monday } from "@/utils/dates";
+
+import { shift, dayKey, monday } from "@/utils/dates";
 import { dateLabel } from "@/utils/calendarDisplay";
 function calendarRange(day, mode, selectDay) {
   const first = () => day.value.slice(0, 8) + "01";
@@ -30,7 +32,7 @@ function calendarRange(day, mode, selectDay) {
       : 7;
     return Array.from({ length }, (_, i) => shift(start, i));
   });
-  const dayLabels = { [today]: "Heute", [shift(today, 1)]: "Morgen" };
+
   const heading = computed(() => {
     if (mode.value === "Monat")
       return new Date(day.value + "T12:00").toLocaleDateString("de-DE", {
@@ -39,7 +41,7 @@ function calendarRange(day, mode, selectDay) {
       });
     if (mode.value === "Woche")
       return `${dateLabel(days.value[0])} – ${dateLabel(days.value[6])}`;
-    return dayLabels[day.value] ?? "Termine";
+    return relativeDay(day.value) ?? "Termine";
   });
   return { days, heading, move };
 }
