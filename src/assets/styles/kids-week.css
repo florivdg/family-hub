@@ -59,6 +59,10 @@
   min-width: clamp(44px, 5.7vmin, 76px);
   border-radius: 100px;
 }
+.week-switch button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
 .week-switch button:nth-child(2) {
   padding: 0 0.65em;
 }

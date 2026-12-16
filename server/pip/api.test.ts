@@ -3,11 +3,23 @@ import { Database } from "bun:sqlite";
 import { householdApi } from "../household.ts";
 import { localCalendar } from "../local-calendar.ts";
 import { home, readWeek, planEvent, planTask } from "./actions.ts";
-import { pipApi } from "./api.ts";
+import { pipApi, importLegacyChat } from "./api.ts";
 import type { Respond } from "./agent.ts";
 
 const day = "2026-12-16";
-const turn = () => ({ id: crypto.randomUUID(), day, message: "Plan" });
+const thread = crypto.randomUUID();
+const turn = (t = thread) => ({
+  id: crypto.randomUUID(),
+  thread: t,
+  day,
+  message: "Plan",
+});
+const A = "parent-a";
+const B = "parent-b";
+const as =
+  (api: (r: Request, u: string) => Promise<Response>, user = A) =>
+  (r: Request) =>
+    api(r, user);
 const request = (path: string, body?: object) =>
   new Request(
     "http://kinly/api/pip" + path,
@@ -42,7 +54,7 @@ test("submission deduplication, single approval and durable file retrieval", asy
       ],
     };
   };
-  const api = pipApi(db, services, run);
+  const api = as(pipApi(db, services, run));
   const input = turn();
   for (let i = 0; i < 2; i++)
     expect((await api(request("", input))).status).toBe(202);
@@ -54,8 +66,10 @@ test("submission deduplication, single approval and durable file retrieval", asy
   );
   expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
   expect((await readWeek(services, day)).events).toHaveLength(1);
-  const reopen = pipApi(db, services);
-  const chat = (await (await reopen(request(""))).json()) as any;
+  const reopen = as(pipApi(db, services));
+  const chat = (await (
+    await reopen(request("/threads/" + thread))
+  ).json()) as any;
   expect(chat.messages[1].proposal.state).toBe("confirmed");
   expect(chat.messages[1].proposal.body).toBeUndefined();
   const file = await reopen(
@@ -73,7 +87,7 @@ test("cancelled tasks and stale approvals cannot mutate the household", async ()
   const { db, services } = setup();
   const current = await home(services);
   const change = planTask({ title: "Schulsachen", action: "create" }, current);
-  const api = pipApi(db, services, async () => ({ body: "OK", change }));
+  const api = as(pipApi(db, services, async () => ({ body: "OK", change })));
   const first = turn();
   await api(request("", first));
   const path = "/" + first.id + "/decision";
@@ -86,10 +100,12 @@ test("cancelled tasks and stale approvals cannot mutate the household", async ()
   expect((await home(services)).tasks[0].title).toBe("Schulsachen");
   const snap = await home(services);
   const remove = planTask({ id: snap.tasks[0].id, action: "delete" }, snap);
-  const ask = pipApi(db, services, async () => ({
-    body: "OK",
-    change: remove,
-  }));
+  const ask = as(
+    pipApi(db, services, async () => ({
+      body: "OK",
+      change: remove,
+    })),
+  );
   const last = turn();
   await ask(request("", last));
   await services.household(
@@ -108,11 +124,133 @@ test("cancelled tasks and stale approvals cannot mutate the household", async ()
 
 test("restart marks interrupted work as failed without replay", async () => {
   const { db, services } = setup();
-  const api = pipApi(db, services, () => new Promise(() => {}));
+  const api = as(pipApi(db, services, () => new Promise(() => {})));
   await api(request("", turn()));
   expect((await api(request("", turn()))).status).toBe(409);
-  const reopen = pipApi(db, services);
-  const result = (await (await reopen(request(""))).json()) as any;
+  const reopen = as(pipApi(db, services));
+  const result = (await (
+    await reopen(request("/threads/" + thread))
+  ).json()) as any;
   expect(result.messages[1].status).toBe("error");
+  db.close();
+});
+
+test("threads, decisions, files and legacy rows stay private per parent", async () => {
+  const { db, services } = setup();
+  // Pre-account schema with one legacy turn and file.
+  db.exec(`CREATE TABLE pip_turns (
+      seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE NOT NULL, message TEXT NOT NULL,day TEXT NOT NULL,
+      body TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'pending',proposal TEXT, decision TEXT, files TEXT);
+    CREATE TABLE pip_files (id TEXT PRIMARY KEY, name TEXT NOT NULL,bytes BLOB NOT NULL);
+    INSERT INTO pip_turns (id, message, day, body, status) VALUES ('legacy', 'Alt', '${day}', 'Alt', 'done');
+    INSERT INTO pip_files (id, name, bytes) VALUES ('00000000-0000-0000-0000-000000000000', 'a.pdf', x'00');`);
+  const jobs: any[] = [];
+  const change = planTask(
+    { title: "Privat", action: "create" },
+    await home(services),
+  );
+  const raw = pipApi(db, services, async (job) => {
+    jobs.push(job);
+    return {
+      body: "OK " + job.message,
+      change,
+      files: [{ name: "Pip.pdf", bytes: new Uint8Array([1]) }],
+    };
+  });
+  const a = as(raw, A);
+  const b = as(raw, B);
+  const json = async (r: Promise<Response>) => (await r).json() as any;
+  expect((await raw(request(""), "")).status).toBe(401);
+  // Legacy data is preserved but nobody sees it.
+  expect((await json(a(request("")))).threads).toEqual([]);
+  expect(
+    (
+      await a(
+        new Request(
+          "http://kinly/api/pip/files/00000000-0000-0000-0000-000000000000",
+        ),
+      )
+    ).status,
+  ).toBe(404);
+  expect(
+    db.query("SELECT owner FROM pip_turns WHERE id='legacy'").get(),
+  ).toEqual({ owner: null });
+  db.run("UPDATE pip_turns SET files=? WHERE id='legacy'", [
+    JSON.stringify([
+      { url: "/api/pip/files/00000000-0000-0000-0000-000000000000" },
+    ]),
+  ]);
+  // Two threads for A with history kept separately.
+  const t1 = crypto.randomUUID();
+  const t2 = crypto.randomUUID();
+  const first = { ...turn(t1), message: "Eins" };
+  await a(request("", first));
+  await Bun.sleep(5);
+  await a(request("", { ...turn(t2), message: "Zwei" }));
+  await Bun.sleep(5);
+  expect(jobs[0].owner).toBe(A);
+  expect(JSON.parse(jobs[1].history)).toEqual([]);
+  const list = (await json(a(request("")))).threads;
+  expect(list.map((t: any) => t.title)).toEqual(["Zwei", "Eins"]);
+  // B sees nothing of A and cannot write into A's thread or reuse its ids.
+  expect((await json(b(request("")))).threads).toEqual([]);
+  expect((await json(b(request("/threads/" + t1)))).messages).toEqual([]);
+  expect((await b(request("", { ...turn(t1), message: "Hack" }))).status).toBe(
+    404,
+  );
+  expect(
+    (await b(request("", { ...first, thread: crypto.randomUUID() }))).status,
+  ).toBe(409);
+  expect(
+    (await b(request("/" + first.id + "/decision", { confirm: true }))).status,
+  ).toBe(409);
+  expect((await home(services)).tasks).toHaveLength(0);
+  const own = await json(a(request("/threads/" + t1)));
+  expect(own.messages[1].body).toBe("OK Eins");
+  const fileUrl = "http://kinly" + own.messages[1].files[0].url;
+  expect((await b(new Request(fileUrl))).status).toBe(404);
+  expect((await a(new Request(fileUrl))).status).toBe(200);
+  expect(
+    (await a(request("/" + first.id + "/decision", { confirm: true }))).status,
+  ).toBe(200);
+  expect(importLegacyChat(db, A)).toBe(1);
+  expect(importLegacyChat(db, B)).toBe(0);
+  const old = (await json(a(request("")))).threads.find(
+    (t: { title: string }) => t.title === "Bisheriger Chat",
+  );
+  expect((await json(a(request("/threads/" + old.id)))).messages).toHaveLength(
+    2,
+  );
+  expect((await json(b(request("/threads/" + old.id)))).messages).toHaveLength(
+    0,
+  );
+  const legacyFile =
+    "http://kinly/api/pip/files/00000000-0000-0000-0000-000000000000";
+  expect((await a(new Request(legacyFile))).status).toBe(200);
+  expect((await b(new Request(legacyFile))).status).toBe(404);
+  db.close();
+});
+
+test("old messages beyond one page can be reopened", async () => {
+  const { db, services } = setup();
+  const api = as(pipApi(db, services, async (job) => ({ body: job.message })));
+  const t = crypto.randomUUID();
+  for (let i = 0; i < 55; i++) {
+    await api(request("", { ...turn(t), message: "M" + i }));
+    await Bun.sleep(1);
+  }
+  const first = (await (await api(request("/threads/" + t))).json()) as any;
+  expect(first.messages).toHaveLength(100);
+  expect(first.more).toBe(true);
+  expect(first.messages[0].body).toBe("M5");
+  const older = (await (
+    await api(request("/threads/" + t + "?before=" + first.cursor))
+  ).json()) as any;
+  expect(
+    older.messages
+      .map((m: any) => m.body)
+      .filter((b: string, i: number) => i % 2 === 0),
+  ).toEqual(["M0", "M1", "M2", "M3", "M4"]);
+  expect(older.more).toBe(false);
   db.close();
 });

@@ -26,6 +26,7 @@ test("starts empty with the default family and no demo tasks", async () => {
   expect(await response.json()).toEqual({
     family: defaultFamily,
     familyVersion: 0,
+    roles: ["parent", "parent", "child", "child"],
     tasks: [],
   });
 });
@@ -136,7 +137,7 @@ test("guards writes and validates input", async () => {
 
 test("onboards a family once and versions renames", async () => {
   const api = householdApi(new Database(":memory:"));
-  const members = ["Ada", "Ben"];
+  const members = ["Ada", "Ben", "Anna", "Jan"];
   const first = await api(call("/family", "PUT", { members }, 0));
   expect(await first.json()).toEqual({ members, version: 1 });
   // A second device onboarding at the same time loses and gets the current family.
@@ -145,10 +146,10 @@ test("onboards a family once and versions renames", async () => {
   expect(await race.json()).toEqual({ members, version: 1 });
 
   const grown = await api(
-    call("/family", "PUT", { members: ["Ada", "Ben", " Cleo "] }, 1),
+    call("/family", "PUT", { members: [...members, " Cleo "] }, 1),
   );
   expect(await grown.json()).toEqual({
-    members: ["Ada", "Ben", "Cleo"],
+    members: [...members, "Cleo"],
     version: 2,
   });
   expect(
@@ -159,5 +160,5 @@ test("onboards a family once and versions renames", async () => {
       .status,
   ).toBe(400);
   const { family } = await (await api(call(""))).json();
-  expect(family).toEqual(["Ada", "Ben", "Cleo"]);
+  expect(family).toEqual([...members, "Cleo"]);
 });

@@ -1,4 +1,5 @@
 <script setup>
+import { currentParent } from "@/stores/session";
 import { computed, ref, onMounted } from "vue";
 import { useRoute } from "vue-router";
 import { Trash2, Check } from "@lucide/vue";
@@ -27,7 +28,9 @@ const { write, isLoading } = useEventWrite();
 const title = ref();
 const draft = ref({
   title: "",
-  person: family[route.query.person] ? Number(route.query.person) : 0,
+  person: family[route.query.person]
+    ? Number(route.query.person)
+    : (currentParent.value?.person ?? 0),
   ...(event
     ? {
         day: day.value,

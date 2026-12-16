@@ -27,6 +27,30 @@ export const households = sqliteTable("household_family", {
 // Shown until a device saves its family for the first time (version 0).
 export const defaultFamily = ["Jamie", "Alex", "Mia", "Leo"];
 
+export type Profile = {
+  person: number;
+  name: string;
+  role: "parent" | "child";
+};
+export function profiles(database: Database): Profile[] {
+  const row = database
+    .query<{ members: string }, []>(
+      "SELECT members FROM household_family WHERE id=1",
+    )
+    .get();
+  const names: string[] = row ? JSON.parse(row.members) : defaultFamily;
+  const roles = database
+    .query<{ person: number; role: Profile["role"] }, []>(
+      "SELECT person,role FROM household_roles",
+    )
+    .all();
+  return names.map((name, person) => ({
+    name,
+    person,
+    role: roles.find((r) => r.person === person)?.role ?? "child",
+  }));
+}
+
 const name = v.pipe(v.string(), v.trim(), v.nonEmpty(), v.maxLength(24));
 const familyInput = v.object({
   members: v.pipe(v.array(name), v.minLength(1), v.maxLength(12)),
@@ -81,6 +105,16 @@ export function householdApi(database: Database) {
     members TEXT NOT NULL,
     version INTEGER NOT NULL
   )`);
+  // Legacy family slots 0 and 1 belong to the parents. New profiles are
+  // children. Renames never change roles or the IDs used by Google.
+  database.exec(`CREATE TABLE IF NOT EXISTS household_roles (
+    person INTEGER PRIMARY KEY,role TEXT NOT NULL CHECK(role IN ('parent','child'))
+  )`);
+  const seed = database.prepare(
+    "INSERT OR IGNORE INTO household_roles(person,role) VALUES (?,?)",
+  );
+  for (const p of profiles(database))
+    seed.run(p.person, p.person < 2 ? "parent" : "child");
   const db = drizzle({ client: database });
 
   const family = () => {
@@ -94,6 +128,7 @@ export function householdApi(database: Database) {
     return {
       family: current.members,
       familyVersion: current.version,
+      roles: profiles(database).map((p) => p.role),
       tasks: db.select().from(tasks).orderBy(asc(tasks.id)).all().map(present),
     };
   };
@@ -136,7 +171,10 @@ export function householdApi(database: Database) {
       const members = parsed.output.members;
       // Members are addressed by index from tasks and events: once shared,
       // the family never shrinks.
-      if (version > 0 && members.length < family().members.length)
+      if (
+        version === family().version &&
+        members.length < family().members.length
+      )
         return status(400, "Familienmitglieder können nicht entfernt werden.");
       const changed = database.transaction(() => {
         if (version === 0)
@@ -154,6 +192,7 @@ export function householdApi(database: Database) {
           .get();
       })();
       if (!changed) return Response.json(family(), { status: 412 });
+      for (let i = 0; i < changed.members.length; i++) seed.run(i, "child");
       return Response.json({
         members: changed.members,
         version: changed.version,

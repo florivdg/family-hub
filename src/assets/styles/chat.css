@@ -323,3 +323,63 @@
     flex: 1;
   }
 }
+.chat-head:has(.chat-threads) {
+  padding-left: 48px;
+}
+.chat-head:has(.chat-threads) .pip {
+  flex: none;
+}
+.chat-threads {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+  max-width: 52%;
+}
+.chat-threads .circle {
+  position: static;
+}
+.chat-threads select {
+  min-width: 0;
+  max-width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line, currentColor);
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-overflow: ellipsis;
+}
+.chat-older {
+  align-self: center;
+  margin: 0 auto 12px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--soft, rgba(0, 0, 0, 0.06));
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.drawer .chat-head:has(.chat-threads) .pip {
+  width: 40px;
+}
+.drawer .chat-head:has(.chat-threads) {
+  padding-left: 42px;
+  padding-right: 42px;
+}
+.drawer .chat-head:has(.chat-threads) h2 {
+  display: none;
+}
+@media (max-width: 520px) {
+  .chat-head:has(.chat-threads) .pip {
+    width: 42px;
+  }
+  .chat-head:has(.chat-threads) h2 {
+    display: none;
+  }
+  .chat-threads {
+    max-width: 72%;
+  }
+}

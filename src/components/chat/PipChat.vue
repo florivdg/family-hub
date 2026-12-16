@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watchPostEffect } from "vue";
+import { ref, computed, watch, nextTick } from "vue";
 import { useRoute } from "vue-router";
 import {
   ArrowRight,
@@ -9,6 +9,7 @@ import {
   CircleAlert,
   Download,
   RefreshCw,
+  SquarePen,
 } from "@lucide/vue";
 import ChatComposer from "./ChatComposer.vue";
 import PipMascot from "./PipMascot.vue";
@@ -16,6 +17,7 @@ import { useDay } from "@/composables/useDay";
 import { usePip } from "@/composables/usePip";
 import { fileKind, fileSize, suggestions } from "@/stores/chat";
 import { family } from "@/stores/family";
+import { currentParent } from "@/stores/session";
 import { items } from "@/stores/items";
 import { detail } from "@/router/navigation";
 import { clock } from "@/utils/dates";
@@ -32,10 +34,44 @@ const states = {
   failed: "Status unklar. Bitte vor einem neuen Versuch prüfen.",
 };
 const thread = ref();
-watchPostEffect(() => {
-  const count = pip.messages.value.length + (pip.thinking.value ? 1 : 0);
-  if (thread.value && count) thread.value.scrollTop = thread.value.scrollHeight;
+// Keep the reading position on refresh and when prepending older messages.
+watch(
+  [
+    thread,
+    pip.thread,
+    () => pip.messages.value.at(-1)?.id ?? pip.messages.value.length,
+    pip.thinking,
+  ],
+  () => {
+    if (thread.value) thread.value.scrollTop = thread.value.scrollHeight;
+  },
+  { flush: "post" },
+);
+async function loadOlder() {
+  const el = thread.value;
+  const id = pip.thread.value;
+  const distance = el.scrollHeight - el.scrollTop;
+  await pip.loadOlder();
+  await nextTick();
+  if (pip.thread.value === id) el.scrollTop = el.scrollHeight - distance;
+}
+const greeting = computed(() =>
+  pip.live ? currentParent.value?.name : family[0],
+);
+const picked = computed({
+  get: () => pip.thread.value ?? "",
+  set: (id) => id && pip.open(id),
 });
+// The open thread may be a fresh, unsaved chat that is not in the list yet.
+const choices = computed(() => {
+  const list = pip.threads.value;
+  return pip.thread.value && !list.some((t) => t.id === pip.thread.value)
+    ? [{ id: pip.thread.value, title: "Neuer Chat" }, ...list]
+    : list;
+});
+function fresh() {
+  if (pip.newChat()) thread.value?.scrollTo?.(0, 0);
+}
 function ask(q) {
   pip.send(q, day.value);
 }
@@ -51,6 +87,28 @@ function ask(q) {
       /></RouterLink>
       <PipMascot @click="thread.scrollTop = thread.scrollHeight" />
       <h2 id="pip-title">Pip</h2>
+      <div v-if="pip.live" class="chat-threads">
+        <label class="sr-only" for="pip-thread">Unterhaltung wählen</label>
+        <select
+          id="pip-thread"
+          v-model="picked"
+          :disabled="pip.sending.value || !choices.length"
+        >
+          <option v-for="t in choices" :key="t.id" :value="t.id">
+            {{ t.title || "Unterhaltung" }}
+          </option>
+        </select>
+        <button
+          type="button"
+          class="circle"
+          aria-label="Neuer Chat"
+          title="Neuer Chat"
+          :disabled="pip.sending.value"
+          @click="fresh"
+        >
+          <SquarePen aria-hidden="true" />
+        </button>
+      </div>
     </div>
     <div
       class="thread"
@@ -59,7 +117,16 @@ function ask(q) {
       aria-live="polite"
       :aria-busy="pip.loading.value || pip.thinking.value"
     >
-      <p>Hallo {{ family[0] }}! Wie kann ich dir helfen?</p>
+      <button
+        v-if="pip.more.value"
+        type="button"
+        class="chat-older"
+        :disabled="pip.loadingOlder.value"
+        @click="loadOlder"
+      >
+        {{ pip.loadingOlder.value ? "Lädt …" : "Ältere Nachrichten laden" }}
+      </button>
+      <p>Hallo{{ greeting ? " " + greeting : "" }}! Wie kann ich dir helfen?</p>
       <p v-if="pip.live && !pip.enabled.value" class="chat-note" role="status">
         Pip ist ausgeschaltet. Zum Aktivieren den Anthropic-Schlüssel auf dem
         Server hinterlegen und Kinly neu starten.

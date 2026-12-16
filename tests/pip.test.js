@@ -13,6 +13,18 @@ test("Pip sends, polls while pending and confirms calendar proposals", async () 
   const ownStorage = !globalThis.localStorage;
   if (ownStorage)
     globalThis.localStorage = { getItem: () => null, setItem() {} };
+  // session.js creates its auth client from window.location on first import
+  // and the module stays cached for later test files, so set a same-origin
+  // window before importing it.
+  if (!globalThis.window)
+    globalThis.window = { location: { origin: "http://localhost" } };
+  const { currentParent } = await import("@/stores/session");
+  currentParent.value = {
+    id: "p1",
+    name: "Anna",
+    email: "a@x.test",
+    person: 0,
+  };
   const { usePip } = await import("@/composables/usePip");
   const { text, fileSize } = await import("@/stores/chat");
   const state = { enabled: true, messages: [] };
@@ -26,7 +38,19 @@ test("Pip sends, polls while pending and confirms calendar proposals", async () 
       events++;
       return Response.json([]);
     }
+    if (method === "GET" && url === "/api/pip")
+      return Response.json({ enabled: true, threads: [] });
     if (method === "GET") {
+      expect(url.startsWith("/api/pip/threads/")).toBe(true);
+      const asked = decodeURIComponent(url.split("/").pop());
+      if (asked !== state.thread)
+        return Response.json({
+          id: asked,
+          title: "",
+          more: false,
+          cursor: null,
+          messages: [],
+        });
       const pending = state.messages.find((m) => m.status === "pending");
       if (pending && ++polls > 1) {
         pending.status = "done";
@@ -39,10 +63,18 @@ test("Pip sends, polls while pending and confirms calendar proposals", async () 
           proposal: { summary: "Schwimmen Fr 16 Uhr", state: "pending" },
         });
       }
-      return Response.json(structuredClone(state));
+      return Response.json({
+        id: decodeURIComponent(url.split("/").pop()),
+        title: "",
+        more: false,
+        cursor: null,
+        messages: structuredClone(state.messages),
+      });
     }
     if (url === "/api/pip") {
-      const { message, id } = JSON.parse(options.body);
+      const { message, id, thread } = JSON.parse(options.body);
+      expect(thread).toBe(pip.thread.value);
+      state.thread = thread;
       state.messages.push({ id, mine: true, body: message, status: "pending" });
       return new Response(null, { status: 202 });
     }
@@ -105,10 +137,27 @@ test("Pip sends, polls while pending and confirms calendar proposals", async () 
     expect(events).toBeGreaterThan(before);
     expect(pip.messages.value[1].proposal.state).toBe("confirmed");
     expect(fileSize(2048)).toBe("2 KB");
+    // A new chat starts empty under a fresh thread id; the old one reopens.
+    const old = pip.thread.value;
+    expect(pip.newChat()).toBe(true);
+    expect(pip.thread.value).not.toBe(old);
+    await flush();
+    expect(pip.messages.value).toEqual([]);
+    expect(pip.open(old)).toBe(true);
+    await flush();
+    expect(pip.messages.value).toHaveLength(2);
+    expect(
+      calls.every(
+        (c) =>
+          !c.url.startsWith("/api/pip/threads/") ||
+          /^\/api\/pip\/threads\/[0-9a-f-]{36}$/.test(c.url),
+      ),
+    ).toBe(true);
   } finally {
     app.unmount();
     globalThis.fetch = original;
     delete globalThis.document;
+    currentParent.value = null;
     if (ownStorage) delete globalThis.localStorage;
   }
 });

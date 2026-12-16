@@ -1,6 +1,9 @@
 <script setup>
 import { ChevronRight } from "@lucide/vue";
 import { dark } from "@/stores/ui";
+import { currentParent } from "@/stores/session";
+import AccountSecurity from "@/components/auth/AccountSecurity.vue";
+import WallLinks from "@/components/WallLinks.vue";
 </script>
 <template>
   <article>
@@ -17,4 +20,8 @@ import { dark } from "@/stores/ui";
       /></RouterLink>
     </div>
   </article>
+  <template v-if="currentParent">
+    <WallLinks />
+    <AccountSecurity />
+  </template>
 </template>

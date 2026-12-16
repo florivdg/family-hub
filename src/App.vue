@@ -25,7 +25,10 @@ const retry = serverMode ? useGoogleCalendar() : null;
   <button v-else-if="calendarError" class="toast" @click="retry()">
     Kalender nicht aktuell · Erneut laden
   </button>
-  <RouterView v-if="$route.meta.standalone" />
+  <p v-if="shared && !shared.data.value" class="page" role="status">
+    Familie wird geladen …
+  </p>
+  <RouterView v-else-if="$route.meta.standalone" />
   <template v-else>
     <AppHeader :section="section" />
     <div v-if="local" class="local-note">

@@ -1,15 +1,11 @@
 import { reactive, watch } from "vue";
 const defaults = ["Jamie", "Alex", "Mia", "Leo"];
+export const roles = reactive([]);
 const shared = ["google", "local"].includes(
   document.documentElement.dataset.calendar,
 );
 const saved = shared ? null : JSON.parse(localStorage.getItem("kinly-family"));
-const previous = ["Jamie", "Alex", "Mia", "Leo"];
-if (saved && previous.every((name, index) => saved[index] === name)) {
-  saved.splice(0, previous.length, ...defaults);
-  localStorage.setItem("kinly-family", JSON.stringify(saved));
-}
-export const family = reactive(saved ?? defaults);
+export const family = reactive(shared ? ["", "", "", ""] : (saved ?? defaults));
 if (!shared)
   watch(family, (value) =>
     localStorage.setItem("kinly-family", JSON.stringify(value)),

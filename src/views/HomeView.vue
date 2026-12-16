@@ -1,4 +1,5 @@
 <script setup>
+import { currentParent } from "@/stores/session";
 import { computed } from "vue";
 import { schedule, tasks } from "@/stores/items";
 import { today } from "@/utils/dates";
@@ -18,7 +19,7 @@ const pending = computed(() => tasks().filter((i) => !i.done).length);
 <template>
   <section class="welcome">
     <PipMascot follow-cursor :class="{ happy }" @click="openChat($router)" />
-    <h1>{{ greeting }}, {{ family[0] }}!</h1>
+    <h1>{{ greeting }}, {{ currentParent?.name ?? family[0] }}!</h1>
     <p>
       Heute: {{ count }} {{ count === 1 ? "Termin" : "Termine" }} und
       {{ pending }} {{ pending === 1 ? "offene Aufgabe" : "offene Aufgaben" }}

@@ -1,7 +1,9 @@
 <script setup>
+import { currentParent, logout } from "@/stores/session";
 import { ref } from "vue";
 import {
   House,
+  LogOut,
   CalendarDays,
   CircleCheckBig,
   Bell,
@@ -85,10 +87,14 @@ const unread = ref(true);
       </BasePopover>
       <BasePopover label="Familienmenü">
         <template #icon
-          ><MemberAvatar :person="0" /><ChevronDown :size="16"
+          ><MemberAvatar :person="currentParent?.person ?? 0" /><ChevronDown
+            :size="16"
         /></template>
         <RouterLink to="/familie"><Users /> Meine Familie</RouterLink>
         <RouterLink to="/einstellungen"><Settings /> Einstellungen</RouterLink>
+        <button v-if="currentParent" @click="logout">
+          <LogOut /> Abmelden
+        </button>
       </BasePopover>
     </div>
   </header>

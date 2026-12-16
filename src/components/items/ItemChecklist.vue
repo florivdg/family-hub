@@ -1,4 +1,5 @@
 <script setup>
+import { currentParent } from "@/stores/session";
 import { computed, ref, nextTick } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
@@ -37,7 +38,7 @@ async function focus() {
 function add() {
   const title = name.value.trim();
   if (!title) return;
-  addItem({ title, person: 0 });
+  addItem({ title, person: currentParent.value?.person ?? 0 });
   name.value = "";
   notify("Aufgabe hinzugefügt");
   if (props.preview) adding.value = false;

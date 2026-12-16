@@ -1,7 +1,8 @@
 <script setup>
+import { currentParent } from "@/stores/session";
 import { ref } from "vue";
 import { Plus } from "@lucide/vue";
-import { family, addMember, renameMember } from "@/stores/family";
+import { family, roles, addMember, renameMember } from "@/stores/family";
 import { notify } from "@/stores/ui";
 import MemberAvatar from "@/components/family/MemberAvatar.vue";
 const name = ref("");
@@ -22,14 +23,19 @@ function add() {
           :value="p"
           maxlength="24"
           @change="$event.target.value = renameMember(n, $event.target.value)"
-        /><small v-if="!n">Du</small></label
+        /><small v-if="currentParent"
+          >{{ roles[n] === "parent" ? "Elternteil" : "Kind"
+          }}{{ n === currentParent.person ? " · Du" : "" }}</small
+        ><small v-else-if="!n">Du</small></label
       >
     </div>
     <form class="quick" @submit.prevent="add">
       <Plus /><input
         v-model="name"
         maxlength="24"
-        placeholder="Neues Familienmitglied"
+        :placeholder="
+          currentParent ? 'Kind hinzufügen' : 'Neues Familienmitglied'
+        "
         required
       /><button class="pill primary">Hinzufügen</button>
     </form>

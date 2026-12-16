@@ -1,4 +1,5 @@
-import { ref } from "vue";
+import { currentParent } from "./session";
+import { ref, watch } from "vue";
 import { dateLabel, shift, today } from "@/utils/dates";
 import { serverMode, tasks, schedule } from "./items";
 
@@ -6,20 +7,55 @@ import { serverMode, tasks, schedule } from "./items";
 // The Vite dev build keeps the local demo answers below.
 export const pipLive = serverMode;
 export const text = ref("");
+// Demo conversation for the Vite build only. Server mode never uses it.
 export const messages = ref([]);
+
+// The open thread per parent. The browser reloads on logout or account
+// switch, so keeping this per parent id is enough to keep threads apart.
+const threads = new Map();
+const storageKey = (parent) => "kinly-pip-thread:" + parent;
+const isId = (id) =>
+  typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id) ? id : null;
+export function activeThread(parent) {
+  let current = threads.get(parent);
+  if (!current) {
+    let saved = null;
+    try {
+      saved = isId(localStorage.getItem(storageKey(parent)));
+    } catch {}
+    current = ref(saved ?? crypto.randomUUID());
+    watch(
+      current,
+      (id) => {
+        try {
+          localStorage.setItem(storageKey(parent), id);
+        } catch {}
+      },
+      { immediate: true },
+    );
+    threads.set(parent, current);
+  }
+  return current;
+}
+export function newThread(parent) {
+  activeThread(parent).value = crypto.randomUUID();
+}
 
 export async function pipRequest(path = "", options = {}) {
   let response;
   try {
     response = await fetch("/api/pip" + path, {
       ...options,
-      headers: options.body
-        ? {
-            "Content-Type": "application/json",
-            "X-Kinly": "pip",
-            ...options.headers,
-          }
-        : options.headers,
+      headers: {
+        "X-Kinly-Parent": currentParent.value?.id ?? "",
+        ...(options.body
+          ? {
+              "Content-Type": "application/json",
+              "X-Kinly": "pip",
+            }
+          : {}),
+        ...options.headers,
+      },
     });
   } catch (error) {
     if (error?.name === "AbortError") throw error;

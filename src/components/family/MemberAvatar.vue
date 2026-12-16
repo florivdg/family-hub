@@ -15,7 +15,7 @@ defineProps({ person: Number });
         :title="family[p]"
       />
       <b v-else :style="{ background: personColor(p) }" :title="family[p]">{{
-        family[p][0]
+        family[p]?.[0]
       }}</b>
     </template>
   </span>

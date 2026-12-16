@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watchEffect } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch, watchEffect } from "vue";
 import {
   kidsWeek,
   calendarPending,
@@ -14,7 +14,8 @@ import {
   X,
 } from "@lucide/vue";
 import { dayKey, monday, shift } from "@/utils/dates";
-import { schedule } from "@/stores/items";
+import { personColor } from "@/stores/family";
+import { schedule, googleEvents } from "@/stores/items";
 import MemberAvatar from "@/components/family/MemberAvatar.vue";
 import "@fontsource-variable/nunito";
 
@@ -49,9 +50,58 @@ const shortTitles = {
 
 const today = ref(dayKey(new Date()));
 const offset = ref(0);
-watchEffect(() => {
-  kidsWeek.value = shift(monday(today.value), offset.value * 7);
-});
+const props = defineProps({ wallToken: String });
+const wall = props.wallToken !== undefined;
+const wallError = ref("");
+let active;
+async function loadWall() {
+  active?.abort();
+  const controller = (active = new AbortController());
+  const timeout = setTimeout(() => controller.abort(), 15000);
+  try {
+    const response = await fetch("/api/wall/week?offset=" + offset.value, {
+      credentials: "omit",
+      cache: "no-store",
+      signal: controller.signal,
+      headers: { Authorization: "Bearer " + props.wallToken },
+    });
+    if (active !== controller) return;
+    if (response.status === 401) {
+      googleEvents.value = [];
+      wallError.value = "Der Link ist ungültig oder gesperrt.";
+      return;
+    }
+    if (!response.ok) throw new Error();
+    const data = await response.json();
+    if (active !== controller) return;
+    if (today.value !== data.today) offset.value = 0;
+    today.value = data.today;
+    googleEvents.value = data.events.map((event, id) => ({ ...event, id }));
+    wallError.value = "";
+  } catch {
+    if (active === controller) {
+      googleEvents.value = [];
+      wallError.value = "Keine Verbindung · Erneut laden";
+    }
+  } finally {
+    clearTimeout(timeout);
+    if (active === controller) calendarPending.value = false;
+  }
+}
+if (wall)
+  watch(
+    offset,
+    () => {
+      calendarPending.value = true;
+      googleEvents.value = [];
+      loadWall();
+    },
+    { immediate: true },
+  );
+else
+  watchEffect(() => {
+    kidsWeek.value = shift(monday(today.value), offset.value * 7);
+  });
 const days = computed(() => {
   const start = shift(monday(today.value), offset.value * 7);
   return Array.from({ length: 7 }, (_, index) => {
@@ -72,6 +122,10 @@ const range = new Intl.DateTimeFormat("de-DE", {
 });
 
 function refreshDay() {
+  if (wall) {
+    if (!document.hidden) loadWall();
+    return;
+  }
   const now = dayKey(new Date());
   if (now !== today.value) {
     today.value = now;
@@ -99,6 +153,7 @@ onMounted(() => {
   document.addEventListener("fullscreenchange", syncFullscreen);
 });
 onUnmounted(() => {
+  active?.abort();
   kidsWeek.value = null;
   clearInterval(timer);
   document.removeEventListener("visibilitychange", refreshDay);
@@ -141,11 +196,19 @@ onUnmounted(() => {
         </p>
       </div>
       <div class="week-switch">
-        <button aria-label="Vorherige Woche" @click="offset--">
+        <button
+          :disabled="wall && offset <= -4"
+          aria-label="Vorherige Woche"
+          @click="offset--"
+        >
           <ChevronLeft />
         </button>
         <button @click="offset = 0">Heute</button>
-        <button aria-label="Nächste Woche" @click="offset++">
+        <button
+          :disabled="wall && offset >= 4"
+          aria-label="Nächste Woche"
+          @click="offset++"
+        >
           <ChevronRight />
         </button>
       </div>
@@ -157,12 +220,20 @@ onUnmounted(() => {
       >
         <Minimize v-if="expanded" /><Maximize v-else />
       </button>
-      <RouterLink class="tool" to="/kalender" aria-label="Zurück zum Kalender">
+      <RouterLink
+        v-if="!wall"
+        class="tool"
+        to="/kalender"
+        aria-label="Zurück zum Kalender"
+      >
         <X />
       </RouterLink>
     </div>
 
-    <div class="days">
+    <button v-if="wallError" class="pill" @click="loadWall">
+      {{ wallError }}
+    </button>
+    <div v-else class="days">
       <section
         v-for="day in days"
         :key="day.key"
@@ -203,6 +274,11 @@ onUnmounted(() => {
                 role="img"
                 aria-label="Alle"
               />
+              <span v-else-if="wall" class="avatars"
+                ><b :style="{ background: personColor(event.person) }">{{
+                  event.initial
+                }}</b></span
+              >
               <MemberAvatar v-else :person="event.person" />
             </div>
           </div>

@@ -11,18 +11,35 @@ Mit Bun 1.4.5 aus dem Projektverzeichnis starten.
 
 ```sh
 bun install --frozen-lockfile
+bun run parent --local --list
+bun run parent --local 1 elternteil@example.com
 bun run local
 ```
 
-[Kinly öffnen](http://127.0.0.1:3000) oder direkt die
-[Kinderansicht](http://127.0.0.1:3000/kinder) aufrufen. Der lokale Testkalender
-startet leer und lässt sich ohne Google verwenden. Termine und Aufgaben bleiben
-nach dem Neustart erhalten. Zum Beenden im Terminal Strg+C drücken.
+Beim ersten Start das Konto einmalig anlegen. Das Skript fragt das Passwort
+verdeckt ab (12 bis 128 Zeichen). Für spätere Starts reicht `bun run local`.
+[Kinly öffnen](http://localhost:3000) und mit dem Elternkonto anmelden.
+Der lokale Testkalender funktioniert ohne Google. Die Daten bleiben unter
+`.kinly/local` und werden nicht auf den VPS übertragen. Für Passkeys lokal
+`localhost` verwenden. Der Testserver ist nur für diesen Rechner gedacht.
 
-Der lokale Modus ist ausschließlich für den eigenen Rechner gedacht. Er
-verwendet keine Anmeldung. Nicht über einen Proxy oder Tunnel freigeben.
-Die Testdaten unter `.kinly/local` und die Browserdaten der Vite-Demo werden
-nicht in den späteren Familienkalender übernommen.
+## Elternkonten und Kinder
+
+Kinly verwendet Better Auth. Öffentliche Registrierung ist abgeschaltet.
+Nur das Skript auf dem Server legt Konten an. `--list` zeigt die festen
+Profilnummern und Rollen. Die ersten beiden Profile sind Eltern. Kinder
+haben kein Login. Über „Meine Familie“ kann man Namen anpassen und Kinder
+hinzufügen. Alle Profile lassen sich Terminen und Aufgaben zuweisen.
+Kalender und Aufgaben werden von beiden Eltern gemeinsam verwaltet.
+
+Unter „Einstellungen“ kann jedes Elternteil das Passwort ändern und
+[Passkeys](https://better-auth.com/docs/plugins/passkey) registrieren. Die
+Passkey-Anmeldung erfordert die Gerätebestätigung. Für die zusätzliche
+Absicherung der Passwort-Anmeldung unter „Authenticator-App“ das Passwort
+eingeben, den QR-Code scannen und den sechsstelligen
+[Einmalcode](https://better-auth.com/docs/plugins/2fa) bestätigen. Die
+angezeigten Backup-Codes sicher aufbewahren. Jeder gilt einmal.
+Nur auf eigenen Geräten „Diesem Gerät 30 Tage vertrauen“ auswählen.
 
 ## Pip aktivieren
 
@@ -42,11 +59,19 @@ oder „Erstelle unseren Wochenplan als Word und PDF“ eingeben.
 - Word, PDF und PowerPoint entstehen über die gehosteten Dokumentwerkzeuge
   von Anthropic. Einmalskripte laufen in der dortigen Ausführungsumgebung.
   Der Agent erhält keinen Shell-Zugang zum VPS.
-- Alle angemeldeten Geräte sehen denselben Chat mit den letzten 50 Anfragen
-  und Antworten. Die Nachrichten, bis zu sechs vorherige Gesprächsrunden
+- Jedes Elternkonto hat eigene Unterhaltungen, Vorschläge und Downloads.
+  Im Chat oben die Unterhaltung auswählen oder über das Stiftsymbol eine
+  neue beginnen. Ältere Nachrichten lassen sich in 50er-Blöcken nachladen.
+  Die aktuelle Nachricht, bis zu sechs vorherige Gesprächsrunden desselben Chats
   und bei Bedarf Daten aus den Werkzeugen werden an Anthropic gesendet.
   Auch der lokale Modus verwendet bei aktiviertem Pip die kostenpflichtige API.
   Die App löscht die gespeicherten Gesprächsdaten und Dateien nicht automatisch.
+
+Gesprächsdaten aus der Zeit vor den Konten bleiben zunächst unsichtbar.
+Um den gesamten alten Chat samt verknüpften Dateien einmalig dem Elternkonto
+mit Profilnummer 1 zuzuordnen, nach der Kontoerstellung
+`bun run parent --local --import-chat 1` ausführen. Auf dem VPS `--local`
+weglassen. Die Unterhaltung heißt „Bisheriger Chat“.
 
 ## Google Kalender auf dem VPS
 
@@ -60,18 +85,25 @@ oder „Erstelle unseren Wochenplan als Word und PDF“ eingeben.
 3. Nur diesen [Kalender für die E-Mail-Adresse des Dienstkontos freigeben](https://support.google.com/calendar/answer/37082?hl=de)
    und „Termine ändern“ erlauben. Kinly verwendet den Umfang `calendar.events`.
 4. Die Variablen aus [.env.example](.env.example) auf dem Server setzen,
-   z. B. in einer privaten `.env.local`. Ein langes zufälliges Passwort verwenden.
+   z. B. in einer privaten `.env.local`. `BETTER_AUTH_URL` muss der öffentlichen
+   HTTPS-Adresse ohne abschließenden Schrägstrich entsprechen, z. B.
+   `https://kinly.example.com`. Bei der Einrichtung einmal pro Elternkonto
+   die gewünschte Profilnummer und die eigene E-Mail-Adresse verwenden.
 
 ```sh
 bun install --frozen-lockfile
 bun run check
+bun run parent --list
+bun run parent 1 elternteil@example.com
 bun run start
 ```
 
 Bun lauscht auf `127.0.0.1:3000`. Einen HTTPS-Reverse-Proxy davorschalten,
-der den Authorization-Header durchreicht. Die HTTP-Anmeldung verwendet
-`kinly` und `KINLY_PASSWORD`. Alle angemeldeten Geräte haben dieselben
-Schreibrechte. Die Kinderansicht ist eine Anzeige, keine eigene Berechtigungsstufe.
+der alle Pfade an Bun weiterleitet, `Host`, `Authorization` und Cookies
+durchreicht und `X-Forwarded-For` mit der echten Client-IP überschreibt.
+Bun verwendet diese IP zur Begrenzung der Anmeldeversuche. Die frühere
+HTTP-Basic-Anmeldung entfällt. `dist` und `public` nicht direkt ausliefern,
+da Bun auch den Zugriff auf Familienfotos prüft.
 
 Im Serverbetrieb werden lokale Beispieltermine weder angezeigt noch hochgeladen.
 Kinly liest Google direkt, aktualisiert offene Ansichten minütlich und lädt nach
@@ -84,8 +116,9 @@ Namen anpassen. Zuordnungen verwenden feste Plätze in der gemeinsamen Liste.
 Für die Serverdaten `KINLY_DATA_DIR` auf ein privates persistentes Verzeichnis
 außerhalb von `dist` setzen. Standard ist `.kinly` im Projektordner. Nur einen
 Bun-Prozess pro Haushalt starten. Für eine Sicherung den Prozess anhalten und
-das gesamte Unterverzeichnis `family` einschließlich beider SQLite-Datenbanken
-kopieren. Die eigentlichen Google-Termine liegen bei Google.
+das gesamte Unterverzeichnis `family` mit allen SQLite-Datenbanken und der
+automatisch erzeugten Datei `auth.secret` sichern. Diese Datei wird für die
+Authentifizierung und die Verschlüsselung der zweiten Faktoren benötigt. Die eigentlichen Google-Termine liegen bei Google.
 
 Nach der Einrichtung einen Testtermin erstellen, in Google prüfen, in Kinly
 verschieben und wieder löschen. Zum Prüfen der Gegenrichtung einen Google-Termin
@@ -110,6 +143,19 @@ unbekannten Pfaden `index.html` ausliefern (History-Modus).
 Im Kalender öffnet „Kinderansicht“ die Wochenübersicht unter `/kinder`.
 Sie zeigt die Termine von Montag bis Sonntag. „Heute“ führt zur aktuellen
 Woche zurück. Bei einem Datumswechsel aktualisiert sich die Ansicht automatisch.
+
+Für ein eigenes Display unter „Einstellungen → Wanddisplay“ einen Namen
+eingeben und einen Link erstellen. Den QR-Code mit dem Tablet scannen oder
+den einmalig sichtbaren Link kopieren. Auf dem Tablet ohne angemeldetes
+Elternkonto öffnen und als Lesezeichen speichern. Für ein anderes Gerät
+die HTTPS-Adresse des VPS verwenden.
+
+Jeder mit dem Link `/kinder#token=…` kann die aktuelle Woche sowie jeweils
+vier Wochen davor und danach lesen. Sichtbar sind Titel, Tage, Uhrzeiten,
+Symbole und Initialen. Der Browser sendet das Token im Authorization-Header
+an die Wochenansicht. Der Server speichert nur den Hash. Bei Verlust unter
+„Wanddisplay“ den Link sperren. Ein geöffnetes Display aktualisiert sich
+jede Minute und beim Zurückkehren in den Tab.
 
 Die Bilder der Aktivitäten stammen aus [Fluent Emoji](https://github.com/microsoft/fluentui-emoji)
 von Microsoft ([MIT-Lizenz](public/week/LICENSE.txt)).

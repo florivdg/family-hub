@@ -1,10 +1,10 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { authentication, authConfig } from "./auth.ts";
 import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { householdApi } from "./household.ts";
 import { localCalendar } from "./local-calendar.ts";
-import { pipApi } from "./pip/api.ts";
+import { routes } from "./routes.ts";
 import { JWT } from "google-auth-library";
 import { calendarApi } from "./calendar.ts";
 
@@ -54,14 +54,10 @@ const agent = Bun.env.ANTHROPIC_API_KEY
       await import("./pip/agent.ts")
     ).startPip(services, join(dir, "flue.sqlite"))
   : undefined;
-const pip = pipApi(database, services, agent?.respond);
-const digest = (s: string) => createHash("sha256").update(s).digest();
-const login = local
-  ? null
-  : digest(
-      "Basic " +
-        Buffer.from("kinly:" + required("KINLY_PASSWORD")).toString("base64"),
-    );
+const config = authConfig(dir, local);
+const authDb = new Database(join(dir, "auth.sqlite"), { create: true });
+const auth = await authentication(authDb, config);
+const api = routes(database, services, auth, agent?.respond);
 const files = new Set([
   ...new Bun.Glob("**/*").scanSync({ cwd: "dist", onlyFiles: true }),
 ]);
@@ -74,38 +70,38 @@ const server = Bun.serve({
   port: Number(Bun.env.PORT ?? 3000),
   maxRequestBodySize: 65536,
   async fetch(request, server) {
-    if (local) {
-      const host = request.headers.get("host");
+    const url = new URL(request.url);
+    const { pathname } = url;
+    if (local && request.headers.get("host") !== "localhost:" + server.port) {
       if (
-        !["127.0.0.1:" + server.port, "localhost:" + server.port].includes(
-          host ?? "",
-        ) ||
-        (request.headers.has("origin") &&
-          request.headers.get("origin") !== "http://" + host)
+        request.headers.get("host") === "127.0.0.1:" + server.port &&
+        request.method === "GET"
       )
-        return new Response(null, { status: 403 });
+        return Response.redirect(config.origin + pathname + url.search, 307);
+      return new Response(null, { status: 403 });
     }
     if (
-      login &&
-      !timingSafeEqual(
-        login,
-        digest(request.headers.get("authorization") ?? ""),
-      )
+      request.headers.has("origin") &&
+      request.headers.get("origin") !== config.origin
     )
-      return new Response(null, {
-        status: 401,
-        headers: { "WWW-Authenticate": 'Basic realm="Kinly", charset="UTF-8"' },
-      });
-    const { pathname } = new URL(request.url);
+      return new Response(null, { status: 403 });
     if (pathname.startsWith("/api/")) {
-      const handler = pathname.startsWith("/api/pip")
-        ? pip
-        : pathname.startsWith("/api/household")
-          ? household
-          : calendar;
-      const response = await handler(request);
+      if (local)
+        request.headers.set(
+          "x-forwarded-for",
+          server.requestIP(request)?.address ?? "127.0.0.1",
+        );
+      const response = await api(request);
       response.headers.set("Cache-Control", "private, no-store");
       return response;
+    }
+    if (/^\/\d+\.jpg$/.test(pathname)) {
+      if (!(await auth.api.getSession({ headers: request.headers })))
+        return new Response(null, { status: 401 });
+      if (files.has(pathname.slice(1)))
+        return new Response(Bun.file("dist" + pathname), {
+          headers: { "Cache-Control": "private, no-store" },
+        });
     }
     if (request.method !== "GET" && request.method !== "HEAD")
       return new Response(null, { status: 405 });
@@ -116,18 +112,22 @@ const server = Bun.serve({
       headers: {
         "Content-Type": "text/html; charset=utf-8",
         "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer",
+        "Content-Security-Policy":
+          "frame-ancestors 'none'; base-uri 'self'; object-src 'none'",
       },
     });
   },
 });
 console.log(
   local ? "Kinly (local test calendar)" : "Kinly",
-  server.url.href,
+  config.origin,
   agent ? "Pip enabled" : "Pip disabled",
 );
 async function close() {
   await server.stop();
   await agent?.stop();
+  authDb.close();
   database.close();
   process.exit(0);
 }

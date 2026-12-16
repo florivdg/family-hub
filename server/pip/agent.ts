@@ -22,7 +22,13 @@ import {
   type Change,
 } from "./actions.ts";
 
-export type Job = { id: string; day: string; message: string; history: string };
+export type Job = {
+  id: string;
+  day: string;
+  message: string;
+  history: string;
+  owner?: string;
+};
 export type Answer = { body: string; change?: Change; files?: Download[] };
 export type Respond = (job: Job) => Promise<Answer>;
 
@@ -200,7 +206,8 @@ Bei einem Werkzeugfehler weise knapp darauf hin.`;
     try {
       const receipt = await agent.dispatch({
         initialData: { id: job.id },
-        idempotencyKey: job.id,
+        // Scope durable Flue jobs to the parent so ids never cross accounts.
+        idempotencyKey: job.owner ? job.owner + ":" + job.id : job.id,
         message: JSON.stringify({
           history: job.history,
           today: Temporal.Now.plainDateISO("Europe/Berlin").toString(),

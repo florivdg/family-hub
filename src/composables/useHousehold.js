@@ -1,8 +1,9 @@
 import { onUnmounted, watch } from "vue";
 import { useRouter } from "vue-router";
 import { useMutation, useQuery, useQueryCache } from "@pinia/colada";
-import { family } from "@/stores/family";
+import { family, roles } from "@/stores/family";
 import { household, sharedTasks } from "@/stores/items";
+import { currentParent } from "@/stores/session";
 import { notify } from "@/stores/ui";
 
 // Shared tasks and family members, stored by the Bun server. Components keep
@@ -100,7 +101,10 @@ export function useHousehold() {
     sharedTasks.value = data.tasks.map((task) => ({ ...task })).reverse();
     familyVersion = data.familyVersion;
     knownFamily = [...data.family];
+    roles.splice(0, roles.length, ...data.roles);
     family.splice(0, family.length, ...data.family);
+    if (currentParent.value)
+      currentParent.value.name = family[currentParent.value.person];
   }
 
   watch(

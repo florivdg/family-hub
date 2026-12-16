@@ -1,14 +1,18 @@
 import type { Database } from "bun:sqlite";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNotNull, lt } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { integer, text, blob, sqliteTable } from "drizzle-orm/sqlite-core";
 import * as v from "valibot";
 import { apply, type Change, type Services } from "./actions.ts";
 import type { Respond, Job } from "./agent.ts";
 
+// Every turn, thread and file belongs to one parent. Rows written before
+// accounts existed stay private until explicitly assigned by the server CLI.
 const turns = sqliteTable("pip_turns", {
   seq: integer("seq").primaryKey({ autoIncrement: true }),
   id: text("id").notNull().unique(),
+  owner: text("owner"),
+  thread: text("thread"),
   message: text("message").notNull(),
   day: text("day").notNull(),
   body: text("body").notNull().default(""),
@@ -19,31 +23,91 @@ const turns = sqliteTable("pip_turns", {
     { url: string; name: string; size: number }[]
   >(),
 });
+const threads = sqliteTable("pip_threads", {
+  id: text("id").primaryKey(),
+  owner: text("owner").notNull(),
+  title: text("title").notNull(),
+  created: integer("created").notNull(),
+  updated: integer("updated").notNull(),
+});
 const downloads = sqliteTable("pip_files", {
   id: text("id").primaryKey(),
+  owner: text("owner"),
   name: text("name").notNull(),
   bytes: blob("bytes", { mode: "buffer" }).notNull(),
 });
+const uuid = v.pipe(v.string(), v.uuid());
 const submit = v.object({
-  id: v.pipe(v.string(), v.uuid()),
+  id: uuid,
+  thread: uuid,
   message: v.pipe(v.string(), v.trim(), v.nonEmpty(), v.maxLength(2000)),
   day: v.pipe(v.string(), v.isoDate()),
 });
+const PAGE = 50;
 const error = (status: number, error: string) =>
   Response.json({ error }, { status });
 const accepted = () => new Response(null, { status: 202 });
+const notFound = () => error(404, "Nicht gefunden.");
+
+function migrate(database: Database) {
+  database.exec(`
+    CREATE TABLE IF NOT EXISTS pip_turns (
+      seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE NOT NULL, message TEXT NOT NULL,day TEXT NOT NULL,
+      body TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'pending',proposal TEXT, decision TEXT, files TEXT);
+    CREATE TABLE IF NOT EXISTS pip_files (id TEXT PRIMARY KEY, name TEXT NOT NULL,bytes BLOB NOT NULL);
+    CREATE TABLE IF NOT EXISTS pip_threads (id TEXT PRIMARY KEY, owner TEXT NOT NULL, title TEXT NOT NULL,
+      created INTEGER NOT NULL, updated INTEGER NOT NULL);
+  `);
+  const columns = (table: string) =>
+    (
+      database.query(`PRAGMA table_info(${table})`).all() as { name: string }[]
+    ).map((c) => c.name);
+  const turnColumns = columns("pip_turns");
+  if (!turnColumns.includes("owner"))
+    database.exec("ALTER TABLE pip_turns ADD COLUMN owner TEXT");
+  if (!turnColumns.includes("thread"))
+    database.exec("ALTER TABLE pip_turns ADD COLUMN thread TEXT");
+  if (!columns("pip_files").includes("owner"))
+    database.exec("ALTER TABLE pip_files ADD COLUMN owner TEXT");
+  database.exec(`
+    CREATE INDEX IF NOT EXISTS pip_turns_thread ON pip_turns (owner, thread, seq);
+    CREATE INDEX IF NOT EXISTS pip_threads_owner ON pip_threads (owner, updated);
+  `);
+}
+
+// Only the server operator can assign the former shared conversation.
+// Move referenced downloads in the same transaction, leaving orphans private.
+export function importLegacyChat(database: Database, owner: string) {
+  if (!owner) throw new Error("Missing parent");
+  migrate(database);
+  return database.transaction(() => {
+    const thread = crypto.randomUUID();
+    const moved = database.run(
+      "UPDATE pip_turns SET owner=?,thread=? WHERE owner IS NULL AND thread IS NULL",
+      [owner, thread],
+    ).changes;
+    if (!moved) return 0;
+    const now = Date.now();
+    database.run(
+      "INSERT INTO pip_threads (id,owner,title,created,updated) VALUES (?,?,?,?,?)",
+      [thread, owner, "Bisheriger Chat", now, now],
+    );
+    database.run(
+      `UPDATE pip_files SET owner=? WHERE owner IS NULL AND '/api/pip/files/' || id IN (
+      SELECT json_extract(file.value,'$.url') FROM pip_turns t,json_each(t.files) file WHERE t.owner=? AND t.thread=?
+    )`,
+      [owner, owner, thread],
+    );
+    return moved;
+  })();
+}
 
 export function pipApi(
   database: Database,
   services: Services,
   respond?: Respond,
 ) {
-  database.exec(`
-    CREATE TABLE IF NOT EXISTS pip_turns (
-      seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE NOT NULL, message TEXT NOT NULL,day TEXT NOT NULL,
-      body TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'pending',proposal TEXT, decision TEXT, files TEXT);
-    CREATE TABLE IF NOT EXISTS pip_files (id TEXT PRIMARY KEY, name TEXT NOT NULL,bytes BLOB NOT NULL);
-  `);
+  migrate(database);
   const db = drizzle({ client: database });
   // A crash may have happened after an external side effect. Never replay it.
   db.update(turns)
@@ -57,22 +121,48 @@ export function pipApi(
     .set({ decision: "failed" })
     .where(eq(turns.decision, "applying"))
     .run();
-  const recent = (limit: number) =>
+
+  const page = (owner: string, thread: string, before?: number) =>
     db
       .select()
       .from(turns)
+      .where(
+        and(
+          eq(turns.owner, owner),
+          eq(turns.thread, thread),
+          before ? lt(turns.seq, before) : undefined,
+        ),
+      )
       .orderBy(desc(turns.seq))
-      .limit(limit)
-      .all()
-      .reverse();
-  async function complete(job: Job, run: Respond) {
+      .limit(PAGE + 1)
+      .all();
+  const show = (row: typeof turns.$inferSelect) => [
+    { id: row.id + "-user", mine: true, body: row.message, status: "done" },
+    {
+      id: row.id,
+      mine: false,
+      body: row.body,
+      status: row.status,
+      files: row.files ?? [],
+      proposal: row.change
+        ? {
+            state: row.decision,
+            summary: row.change.summary,
+            resource: row.change.resource,
+            day: row.change.day,
+          }
+        : undefined,
+    },
+  ];
+
+  async function complete(job: Job, owner: string, run: Respond) {
     try {
       const answer = await run(job);
       database.transaction(() => {
         const files = answer.files?.map(({ name, bytes }) => {
           const id = crypto.randomUUID();
           db.insert(downloads)
-            .values({ id, name, bytes: Buffer.from(bytes) })
+            .values({ id, owner, name, bytes: Buffer.from(bytes) })
             .run();
           return { url: "/api/pip/files/" + id, name, size: bytes.byteLength };
         });
@@ -84,7 +174,7 @@ export function pipApi(
             change: answer.change,
             decision: answer.change ? "pending" : null,
           })
-          .where(eq(turns.id, job.id))
+          .where(and(eq(turns.id, job.id), eq(turns.owner, owner)))
           .run();
       })();
     } catch {
@@ -93,46 +183,83 @@ export function pipApi(
           body: "Pip konnte die Anfrage nicht abschließen. Bitte erneut versuchen.",
           status: "error",
         })
-        .where(eq(turns.id, job.id))
+        .where(and(eq(turns.id, job.id), eq(turns.owner, owner)))
         .run();
     }
   }
-  return async (request: Request): Promise<Response> => {
-    const { pathname } = new URL(request.url);
+
+  return async (request: Request, userId: string): Promise<Response> => {
+    if (typeof userId !== "string" || !userId)
+      return error(401, "Bitte anmelden.");
+    const owner = userId;
+    const url = new URL(request.url);
+    const { pathname } = url;
     if (request.method === "GET" && pathname === "/api/pip") {
-      const messages = recent(50).flatMap((row) => [
-        { id: row.id + "-user", mine: true, body: row.message, status: "done" },
-        {
-          id: row.id,
-          mine: false,
-          body: row.body,
-          status: row.status,
-          files: row.files ?? [],
-          proposal: row.change
-            ? {
-                state: row.decision,
-                summary: row.change.summary,
-                resource: row.change.resource,
-                day: row.change.day,
-              }
-            : undefined,
-        },
-      ]);
-      return Response.json({ enabled: !!respond, messages });
+      const list = db
+        .select({
+          id: threads.id,
+          title: threads.title,
+          updated: threads.updated,
+        })
+        .from(threads)
+        .where(eq(threads.owner, owner))
+        .orderBy(desc(threads.updated))
+        .all();
+      return Response.json({ enabled: !!respond, threads: list });
+    }
+    const thread = /^\/api\/pip\/threads\/([0-9a-f-]{36})$/.exec(pathname);
+    if (request.method === "GET" && thread) {
+      const found = db
+        .select()
+        .from(threads)
+        .where(and(eq(threads.id, thread[1]), eq(threads.owner, owner)))
+        .get();
+      // A thread that does not exist yet is an empty new chat. Another
+      // parent's thread looks exactly the same, so nothing leaks.
+      if (!found)
+        return Response.json({
+          id: thread[1],
+          title: "",
+          messages: [],
+          more: false,
+          cursor: null,
+        });
+      const raw = url.searchParams.get("before");
+      const before = raw && /^\d{1,15}$/.test(raw) ? Number(raw) : undefined;
+      const rows = page(owner, found.id, before);
+      const more = rows.length > PAGE;
+      const shown = rows.slice(0, PAGE).reverse();
+      return Response.json({
+        id: found.id,
+        title: found.title,
+        messages: shown.flatMap(show),
+        more,
+        cursor: more ? shown[0].seq : null,
+      });
     }
     const file = /^\/api\/pip\/files\/([a-f0-9-]+)$/.exec(pathname);
     if (request.method === "GET" && file) {
       const found = db
         .select()
         .from(downloads)
-        .where(eq(downloads.id, file[1]))
+        .where(
+          and(
+            eq(downloads.id, file[1]),
+            isNotNull(downloads.owner),
+            eq(downloads.owner, owner),
+          ),
+        )
         .get();
       if (!found) return error(404, "Datei nicht gefunden.");
       return new Response(new Uint8Array(found.bytes), {
         headers: {
           "Content-Type": "application/octet-stream",
-          "Content-Disposition": 'attachment; filename="' + found.name + '"',
+          "Content-Disposition":
+            'attachment; filename="' +
+            found.name.replace(/[^\w.-]/g, "_") +
+            '"',
           "X-Content-Type-Options": "nosniff",
+          "Cache-Control": "private, no-store",
         },
       });
     }
@@ -152,34 +279,88 @@ export function pipApi(
         .where(eq(turns.id, input.id))
         .get();
       if (duplicate)
-        return duplicate.message === input.message &&
+        return duplicate.owner === owner &&
+          duplicate.thread === input.thread &&
+          duplicate.message === input.message &&
           duplicate.day === input.day
           ? accepted()
           : error(409, "Anfrage bereits vergeben.");
-      if (db.select().from(turns).where(eq(turns.status, "pending")).get())
+      const existing = db
+        .select()
+        .from(threads)
+        .where(eq(threads.id, input.thread))
+        .get();
+      if (existing && existing.owner !== owner) return notFound();
+      if (
+        db
+          .select({ seq: turns.seq })
+          .from(turns)
+          .where(and(eq(turns.owner, owner), eq(turns.status, "pending")))
+          .get()
+      )
         return error(409, "Pip bearbeitet gerade eine Anfrage.");
       const history = JSON.stringify(
-        recent(6).map((t) => ({
-          user: t.message,
-          answer: t.body.slice(0, 1200),
-          proposal: t.change?.summary,
-          state: t.decision,
-        })),
+        page(owner, input.thread)
+          .slice(0, 6)
+          .reverse()
+          .map((t) => ({
+            user: t.message,
+            answer: t.body.slice(0, 1200),
+            proposal: t.change?.summary,
+            state: t.decision,
+          })),
       );
-      db.insert(turns).values(input).run();
-      void complete({ ...input, history }, respond);
+      const now = Date.now();
+      database.transaction(() => {
+        if (existing)
+          db.update(threads)
+            .set({ updated: now })
+            .where(eq(threads.id, input.thread))
+            .run();
+        else
+          db.insert(threads)
+            .values({
+              id: input.thread,
+              owner,
+              title: input.message.replace(/\s+/g, " ").slice(0, 60),
+              created: now,
+              updated: now,
+            })
+            .run();
+        db.insert(turns)
+          .values({ ...input, owner })
+          .run();
+      })();
+      void complete(
+        {
+          id: input.id,
+          day: input.day,
+          message: input.message,
+          history,
+          owner,
+        },
+        owner,
+        respond,
+      );
       return accepted();
     }
     const decision = /^\/api\/pip\/([a-f0-9-]+)\/decision$/.exec(pathname);
-    if (!decision) return error(404, "Nicht gefunden.");
+    if (!decision) return notFound();
     const parsed = v.safeParse(v.object({ confirm: v.boolean() }), body);
     if (!parsed.success) return error(400, "Ungültige Entscheidung.");
     const confirm = parsed.output.confirm;
-    // Claim exactly once, before awaiting Google. Never accept edits from the client here.
+    // Claim exactly once, before awaiting Google. Never accept edits from the
+    // client here, and only for the parent who asked.
     const row = db
       .update(turns)
       .set({ decision: confirm ? "applying" : "cancelled" })
-      .where(and(eq(turns.id, decision[1]), eq(turns.decision, "pending")))
+      .where(
+        and(
+          eq(turns.id, decision[1]),
+          eq(turns.owner, owner),
+          eq(turns.decision, "pending"),
+        ),
+      )
       .returning()
       .get();
     if (!row?.change)
