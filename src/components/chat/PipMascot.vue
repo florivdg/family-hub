@@ -10,7 +10,13 @@ import {
 } from "vue";
 
 const PipScene = defineAsyncComponent(() => import("./pip/PipScene.vue"));
-const props = defineProps({ followCursor: Boolean, decorative: Boolean });
+const props = defineProps({
+  followCursor: Boolean,
+  decorative: Boolean,
+  label: { type: String, default: "Mit Pip chatten" },
+  reaction: Number,
+  resting: Boolean,
+});
 defineEmits(["click"]);
 const button = ref();
 const visible = ref(false);
@@ -88,7 +94,7 @@ function resetGaze() {
   gaze.x = gaze.y = 0;
 }
 function look(e) {
-  if (e.pointerType === "touch") return;
+  if (props.resting || e.pointerType === "touch") return;
   const rect = button.value.getBoundingClientRect();
   const dx = e.clientX - rect.left - rect.width / 2;
   const dy = e.clientY - rect.top - rect.height * 0.54;
@@ -105,13 +111,14 @@ function look(e) {
     class="pip"
     :type="decorative ? undefined : 'button'"
     :aria-hidden="decorative || undefined"
-    :aria-label="decorative ? undefined : 'Mit Pip chatten'"
+    :aria-label="decorative ? undefined : label"
     @click="!decorative && $emit('click', $event)"
   >
     <span class="pip-model" aria-hidden="true">
       <PipScene
         v-if="loaded && !failed && !still"
-        :active="active"
+        :active="active && !resting"
+        :reaction="reaction"
         :gaze="gaze"
         @ready="ready = true"
         @error="failed = true"

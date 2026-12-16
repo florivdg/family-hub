@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { UsersRound } from "@lucide/vue";
+import { Star, UsersRound } from "@lucide/vue";
 import { personColor } from "@/utils/calendarDisplay";
 import MemberAvatar from "@/components/family/MemberAvatar.vue";
 import type { CalendarEvent } from "@/composables/useCalendar";
-defineProps<{ event: CalendarEvent; wall?: boolean }>();
+defineProps<{ event: CalendarEvent; wall?: boolean; upNext?: boolean }>();
 const pictures: Record<string, string> = {
   "🎒": "backpack",
   "⚽": "soccer_ball",
@@ -34,15 +34,21 @@ const shortTitles: Record<string, string> = {
 };
 </script>
 <template>
-  <div class="activity" :title="event.title">
-    <img
-      v-if="pictures[event.emoji]"
-      class="picture"
-      :src="`/week/${pictures[event.emoji]}.webp`"
-      alt=""
-    />
-    <span v-else class="picture" aria-hidden="true">{{ event.emoji || "📅" }}</span>
-    <strong>{{ shortTitles[event.title] ?? event.title }}</strong>
+  <div class="activity" :class="{ 'up-next': upNext }" :title="event.title">
+    <span class="symbol" aria-hidden="true">
+      <img
+        v-if="pictures[event.emoji]"
+        class="picture"
+        :src="`/week/${pictures[event.emoji]}.webp`"
+        alt=""
+      />
+      <span v-else class="picture" aria-hidden="true">{{ event.emoji || "📅" }}</span>
+      <Star v-if="upNext" class="next-star" />
+    </span>
+    <strong
+      ><span v-if="upNext" class="sr-only">Als Nächstes: </span
+      >{{ shortTitles[event.title] ?? event.title }}</strong
+    >
     <div class="who">
       <time :datetime="event.allDay ? event.day : event.time">{{
         event.allDay ? "Ganztags" : event.time

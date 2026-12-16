@@ -1,7 +1,11 @@
 <script setup>
 import { TresCanvas } from "@tresjs/core";
 import PipModel from "./PipModel.vue";
-defineProps({ gaze: { type: Object, required: true }, active: Boolean });
+defineProps({
+  gaze: { type: Object, required: true },
+  active: Boolean,
+  reaction: Number,
+});
 defineEmits(["ready", "error"]);
 </script>
 <template>
@@ -15,6 +19,11 @@ defineEmits(["ready", "error"]);
     @error="$emit('error')"
   >
     <TresPerspectiveCamera :args="[24, 1, 0.1, 20]" :position="[0, 0, 5.8]" />
-    <PipModel :gaze="gaze" :active="active" @ready="$emit('ready')" />
+    <PipModel
+      :gaze="gaze"
+      :active="active"
+      :reaction="reaction"
+      @ready="$emit('ready')"
+    />
   </TresCanvas>
 </template>

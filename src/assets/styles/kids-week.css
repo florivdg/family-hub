@@ -81,28 +81,39 @@
   letter-spacing: -0.02em;
   color: light-dark(var(--tone), var(--pastel));
 }
-.day h2 time {
+.date-stamp {
   position: relative;
+  font-size: min(2.85vw, 4.4dvh);
+  margin-bottom: 0.15em;
+}
+.day[aria-current] .date-stamp {
+  --pip-size: clamp(44px, min(6.6vw, 10dvh), 132px);
+  padding-right: var(--pip-size);
+}
+.day h2 time {
   display: grid;
   place-items: center;
   width: 1.65em;
   aspect-ratio: 1;
-  font-size: min(2.85vw, 4.4dvh);
   font-weight: 800;
   letter-spacing: -0.04em;
-  margin-bottom: 0.15em;
 }
 .day[aria-current] h2 time {
   background: light-dark(white, #eee4ff);
   color: light-dark(#7650bb, #4d2b88);
   border-radius: 50%;
 }
-.day h2 img {
-  position: absolute;
-  width: 84%;
-  left: 87%;
-  bottom: 0;
-  rotate: 12deg;
+.days:has(.visiting) .day[aria-current] h2 time {
+  box-shadow: 0 0 0 0.11em #ffda73;
+}
+.up-next {
+  border-radius: 16px;
+  background: light-dark(#fff9e885, #ffdb7610);
+}
+.days:has(.visiting) .up-next {
+  outline: 3px solid light-dark(#edaa2d, #ffda73);
+  outline-offset: 2px;
+  background: light-dark(#fff4d5, #53412c);
 }
 .activities {
   display: grid;
@@ -116,11 +127,28 @@
   align-items: center;
   gap: 0.6dvh;
 }
-.activity :deep(.picture) {
+.activity :deep(.symbol) {
+  position: relative;
   width: min(6.4vw, 9dvh);
   aspect-ratio: 1;
   font-size: min(5vw, 8dvh);
   margin-bottom: 0.45dvh;
+}
+.activity :deep(.picture) {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+}
+.activity :deep(.next-star) {
+  position: absolute;
+  right: -14%;
+  top: -8%;
+  width: 38%;
+  height: auto;
+  color: #ce7816;
+  fill: #ffda62;
+  rotate: 12deg;
 }
 .activity :deep(strong) {
   max-width: 100%;
@@ -165,7 +193,7 @@
   .activities:has(.activity:nth-child(4)) {
     gap: 2.5dvh;
     margin-top: 3dvh;
-    .activity :deep(.picture) {
+    .activity :deep(.symbol) {
       width: 6.7dvh;
     }
   }
@@ -195,8 +223,11 @@
     padding: 1dvh 0;
     font-size: 2.1vw;
   }
-  .day h2 time {
+  .date-stamp {
     font-size: 3.5vw;
+  }
+  .day[aria-current] .date-stamp {
+    --pip-size: clamp(44px, 9vw, 104px);
   }
   .activities {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -210,10 +241,14 @@
     text-align: left;
     padding-inline: 1.4vw;
   }
-  .activity :deep(.picture) {
+  .activity :deep(.symbol) {
     width: 100%;
     margin: 0;
     grid-row: span 2;
+  }
+  .activity :deep(.next-star) {
+    right: auto;
+    left: -12%;
   }
   .activity :deep(strong) {
     align-self: end;
@@ -235,7 +270,7 @@
     padding: 0.6dvh 0;
     font-size: clamp(11px, 3.2vw, 16px);
   }
-  .day h2 time {
+  .date-stamp {
     font-size: clamp(17px, 4.8vw, 27px);
   }
   .activity {
@@ -249,7 +284,8 @@
     align-self: center;
     font-size: clamp(11px, 3vw, 15px);
   }
-  .activity :deep(.picture) {
+  .activity :deep(.symbol) {
     width: min(10vw, 4.1dvh);
+    font-size: min(8vw, 3.4dvh);
   }
 }

@@ -193,6 +193,13 @@ Die Kinderansicht übernimmt das Farbschema von Kinly. Ohne gespeicherte Auswahl
 folgt sie auch im laufenden Betrieb dem Tag- und Nachtmodus des Geräts. Ein Tipp
 auf Sonne oder Mond oben links speichert die eigene Wahl auf diesem Gerät.
 
+Pip sitzt beim heutigen Datum. Ein Tipp lässt Pip winken und zum nächsten
+Termin der angezeigten Woche hüpfen. Ein Stern markiert den nächsten Beginn.
+Angefangene Termine und Folgetage mehrtägiger Ereignisse überspringt Pip.
+Die gelegentlichen Ausflüge von selbst bleiben lautlos. Über den Lautsprecher
+lässt sich der kurze Ton beim Antippen auf diesem Gerät abschalten.
+Bei reduzierter Bewegung bleiben die Markierungen ohne Sprünge sichtbar.
+
 Für ein eigenes Display unter „Einstellungen → Wanddisplay“ einen Namen
 eingeben und einen Link erstellen. Den QR-Code mit dem Tablet scannen oder
 den einmalig sichtbaren Link kopieren. Auf dem Tablet ohne angemeldetes

@@ -2,8 +2,17 @@
 import WeekSky from "@/components/calendar/WeekSky.vue";
 import { dark } from "@/stores/ui";
 import { ref, onMounted, onUnmounted } from "vue";
-import { ChevronLeft, ChevronRight, Maximize, Minimize, X } from "@lucide/vue";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Maximize,
+  Minimize,
+  Volume2,
+  VolumeX,
+  X,
+} from "@lucide/vue";
 const offset = defineModel("offset");
+const sound = defineModel("sound", { type: Boolean, required: true });
 defineProps({ wall: Boolean, rangeLabel: String });
 const canExpand = ref(document.fullscreenEnabled);
 const expanded = ref(false);
@@ -58,6 +67,15 @@ onUnmounted(() => {
         <ChevronRight />
       </button>
     </div>
+    <button
+      class="tool"
+      aria-label="Pips Töne"
+      :aria-pressed="sound"
+      :title="sound ? 'Pip stummschalten' : 'Pips Töne einschalten'"
+      @click="sound = !sound"
+    >
+      <Volume2 v-if="sound" /><VolumeX v-else />
+    </button>
     <button
       v-if="canExpand"
       class="tool"
@@ -157,7 +175,7 @@ onUnmounted(() => {
     margin-right: 1vw;
   }
   .kids-week h1 {
-    font-size: clamp(21px, 6vw, 30px);
+    font-size: clamp(18px, 5.4vw, 30px);
   }
   .week-title p {
     font-size: 13px;
@@ -166,6 +184,14 @@ onUnmounted(() => {
     order: 1;
     flex: 1 0 100%;
     justify-content: space-between;
+  }
+}
+@media (max-width: 380px) {
+  .week-switch {
+    flex-basis: calc(100% - 52px);
+  }
+  .week-bar .tool[aria-pressed] {
+    order: 2;
   }
 }
 </style>

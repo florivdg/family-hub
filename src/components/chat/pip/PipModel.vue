@@ -5,11 +5,22 @@ import { useLoop } from "@tresjs/core";
 import { QuadraticBezierCurve3, Vector3, MathUtils } from "three";
 import { vertexShader, fragmentShader } from "./velvet";
 
-const props = defineProps({ gaze: { type: Object, required: true }, active: Boolean });
+const props = defineProps({
+  gaze: { type: Object, required: true },
+  active: Boolean,
+  reaction: Number,
+});
 const emit = defineEmits(["ready"]);
 const pet = shallowRef(),
+  body = shallowRef(),
+  grin = shallowRef(),
   sprout = shallowRef(),
   eyes = shallowRef();
+const crescent = new QuadraticBezierCurve3(
+  new Vector3(-0.09, -0.02, 0),
+  new Vector3(0, 0.13, 0.012),
+  new Vector3(0.09, -0.02, 0),
+);
 const smile = new QuadraticBezierCurve3(
   new Vector3(-0.092, -0.069, 0.797),
   new Vector3(0, -0.209, 0.806),
@@ -20,7 +31,10 @@ let first = true;
 const { onBeforeRender, onRender, stop, start } = useLoop();
 watch(
   () => props.active,
-  (active) => (active ? start() : stop()),
+  (active) => {
+    // Let onRender stop the loop after one final, open-eyed frame.
+    if (active) start();
+  },
 );
 onRender(() => {
   if (first) {
@@ -30,6 +44,26 @@ onRender(() => {
   if (!props.active) stop();
 });
 let t = 0;
+let cheering = props.reaction ? 0 : Infinity;
+watch(
+  () => props.reaction,
+  () => {
+    cheering = 0;
+  },
+);
+
+function express(delta) {
+  cheering = props.active ? cheering + delta : Infinity;
+  const lift = cheering < 1.15 ? Math.sin((Math.PI * cheering) / 1.15) : 0;
+  const wiggle = lift ? Math.sin(cheering * 16) * lift : 0;
+  body.value.wave(lift, wiggle * 0.34);
+  grin.value.visible = lift > 0.58;
+  eyes.value.visible = !grin.value.visible;
+  pet.value.rotation.z += 0.12 * wiggle;
+  pet.value.scale.y += 0.045 * wiggle;
+  pet.value.scale.x = 1 - 0.035 * wiggle;
+  sprout.value.rotation.z -= 0.26 * wiggle;
+}
 onBeforeRender(({ delta: frameTime }) => {
   if (!pet.value) return;
   // Don't jump through the animation after a paused tab or a slow frame.
@@ -57,13 +91,14 @@ onBeforeRender(({ delta: frameTime }) => {
   const focus = eyes.value.position;
   focus.x = MathUtils.damp(focus.x, props.gaze.x * 0.036, 14, delta);
   focus.y = MathUtils.damp(focus.y, 0.055 - props.gaze.y * 0.028, 14, delta);
-  const blink = Math.abs((t % 4.6) - 3.1);
+  const blink = props.active ? Math.abs((t % 4.6) - 3.1) : 1;
   eyes.value.scale.y = 0.075 + 0.925 * MathUtils.smoothstep(blink, 0.014, 0.107);
+  if (props.reaction) express(delta);
 });
 </script>
 <template>
   <TresGroup ref="pet" :position="[0, -0.14, 0]">
-    <PipBody />
+    <PipBody ref="body" />
     <TresGroup ref="sprout" :position="[0, 0.79, 0]">
       <TresMesh
         v-for="s in [-1, 1]"
@@ -78,6 +113,17 @@ onBeforeRender(({ delta: frameTime }) => {
           :vertex-shader="vertexShader"
           :fragment-shader="fragmentShader"
         />
+      </TresMesh>
+    </TresGroup>
+    <TresGroup ref="grin" :visible="false">
+      <TresMesh
+        v-for="s in [-1, 1]"
+        :key="s"
+        :position="[s * 0.31, 0.055, 0.78]"
+        :rotation="[0, s * 0.26, 0]"
+      >
+        <TresTubeGeometry :args="[crescent, 10, 0.031, 8, false]" />
+        <TresMeshBasicMaterial color="#271633" />
       </TresMesh>
     </TresGroup>
     <TresGroup ref="eyes" :position="[0, 0.055, 0]">

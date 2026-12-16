@@ -158,3 +158,43 @@ async function wallTheme(wall: Page) {
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
   await expect(today).toHaveCSS("background-color", fill);
 }
+
+test("Pip guides the wall display to the next start and respects quiet settings", async ({
+  page,
+}) => {
+  const today = "2026-12-16";
+  const events = ["08:00", "15:30"].map((time, index) => ({
+    time,
+    title: index ? "Turnen" : "Kita",
+    day: today,
+    emoji: index ? "⚽" : "🎒",
+    person: -1,
+  }));
+  await page.clock.install({ time: new Date(today + "T10:00:00+01:00") });
+  await page.route("**/api/wall/week?*", (route) =>
+    route.fulfill({ json: { today, events } }),
+  );
+  await page.goto("/kinder#token=test");
+  const pip = page.getByRole("button", { name: /Pip zeigt/ });
+  const sound = page.getByRole("button", { name: "Pips Töne" });
+  await expect(page.locator(".up-next")).toHaveAttribute("title", "Turnen");
+  await sound.click();
+  await pip.click();
+  await expect(page.getByRole("status")).toContainText("Turnen, heute, 15:30 Uhr");
+  await expect(page.locator(".guide canvas")).toHaveCount(0);
+  await expect(page.locator(".guide")).toHaveCSS("transform", "none");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.reload();
+  await expect(sound).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator(".up-next")).toHaveAttribute("title", "Turnen");
+  await expect(pip).toBeInViewport();
+  await page.clock.fastForward(81000);
+  await expect(page.locator(".guide.visiting")).toBeVisible();
+  await expect(page.getByRole("status")).toBeEmpty();
+  await page.clock.fastForward(4100);
+  await expect(page.locator(".guide.visiting")).toHaveCount(0);
+  await pip.click();
+  await expect(page.locator(".guide.visiting")).toBeVisible();
+  await page.getByLabel("Nächste Woche").click();
+  await expect(page.locator(".guide, .up-next")).toHaveCount(0);
+});

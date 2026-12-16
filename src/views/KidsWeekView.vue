@@ -10,10 +10,16 @@ import { dayKey, monday, shift } from "@/utils/dates";
 import { useWallWeek } from "@/composables/useWallWeek";
 import { schedule } from "@/stores/items";
 import KidsActivity from "@/components/calendar/KidsActivity.vue";
+import WeekPip from "@/components/calendar/WeekPip.vue";
+import { usePipChime } from "@/composables/usePipChime";
+import { guideTime, nextActivity } from "@/utils/weekGuide";
+import { serverMode } from "@/config";
 import "@fontsource-variable/nunito";
 
 const today = ref(dayKey(new Date()));
 const offset = ref(0);
+const clock = ref(guideTime(serverMode));
+const { sound, chime } = usePipChime();
 const props = defineProps({ wallToken: String });
 const wall = props.wallToken !== undefined;
 const { wallError, stale, loadWall } = wall
@@ -24,9 +30,8 @@ if (!wall)
   watchEffect(() => {
     kidsWeek.value = shift(monday(today.value), offset.value * 7);
   });
-const freeLabel = computed(() =>
-  calendarPending.value || calendarError.value ? "…" : "Frei",
-);
+const unavailable = computed(() => calendarPending.value || calendarError.value);
+const freeLabel = computed(() => (unavailable.value ? "…" : "Frei"));
 const days = computed(() => {
   const start = shift(monday(today.value), offset.value * 7);
   return Array.from({ length: 7 }, (_, index) => {
@@ -41,6 +46,13 @@ const days = computed(() => {
     };
   });
 });
+const next = computed(() => {
+  if (offset.value || wallError.value || unavailable.value) return undefined;
+  return nextActivity(days.value, today.value, clock.value);
+});
+function isNext(day, index) {
+  return next.value?.day === day && next.value?.index === index;
+}
 const range = new Intl.DateTimeFormat("de-DE", {
   day: "numeric",
   month: "long",
@@ -48,6 +60,7 @@ const range = new Intl.DateTimeFormat("de-DE", {
 });
 
 function refreshDay() {
+  clock.value = guideTime(serverMode);
   if (wall) {
     if (!document.hidden) void loadWall();
     return;
@@ -78,6 +91,7 @@ onUnmounted(() => {
     <KidsWeekBar
       :wall="wall"
       v-model:offset="offset"
+      v-model:sound="sound"
       :range-label="range.formatRange(days[0].date, days[6].date)"
     />
     <button v-if="wallError" class="pill" @click="loadWall">
@@ -92,16 +106,22 @@ onUnmounted(() => {
         :aria-label="day.name"
       >
         <h2>
-          <time :datetime="day.key">
-            {{ day.date.getDate() }}
-            <img v-if="day.current" src="/pip.webp" alt="Heute" />
-          </time>
+          <span class="date-stamp">
+            <time :datetime="day.key">{{ day.date.getDate() }}</time>
+            <WeekPip
+              v-if="day.current"
+              :next-label="next?.label"
+              :weekday="day.name"
+              @tap="chime"
+            />
+          </span>
           {{ day.name }}
         </h2>
         <div class="activities">
           <KidsActivity
-            v-for="event in day.events"
+            v-for="(event, index) in day.events"
             :key="event.id"
+            :up-next="isNext(day.key, index)"
             :event="event"
             :wall="wall"
           />
