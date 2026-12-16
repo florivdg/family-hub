@@ -1,9 +1,10 @@
 <script setup>
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { ChevronLeft, ChevronRight, Plus } from "@lucide/vue";
 import { family, personColor } from "@/stores/family";
-import { moveEvent } from "@/stores/items";
+import { moveEvent, googleCalendar } from "@/stores/items";
+import { useEventWrite } from "@/composables/useGoogleCalendar";
 import { today, dateLabel } from "@/utils/dates";
 import { useCalendar } from "@/composables/useCalendar";
 import MemberAvatar from "@/components/family/MemberAvatar.vue";
@@ -22,11 +23,21 @@ const {
   create,
 } = useCalendar();
 const dragged = ref(null);
+const { write } = useEventWrite();
+const timelineDays = computed(() =>
+  mode.value === "Woche" ? days.value : [day.value],
+);
+const allDay = (d) => events(d).filter((i) => i.allDay);
+const hasAllDay = computed(() =>
+  timelineDays.value.some((d) => allDay(d).length),
+);
 function drop(d, time) {
   const i = dragged.value;
   if (!i) return;
 
-  moveEvent(i, d, time);
+  if (googleCalendar)
+    write({ ...i, day: d, time: i.allDay ? i.time : (time ?? i.time) });
+  else moveEvent(i, d, time);
   dragged.value = null;
 }
 const hours = Array.from(
@@ -139,7 +150,7 @@ watch(
           @dragstart="dragged = i"
           @dragend="dragged = null"
           :title="i.time + ' ' + i.title"
-          >{{ i.time }} {{ i.title }}</RouterLink
+          >{{ i.allDay ? "Ganztags" : i.time }} {{ i.title }}</RouterLink
         >
         <button class="slot" :aria-label="'Termin am ' + d" @click="create(d)">
           <Plus />
@@ -153,20 +164,45 @@ watch(
       :class="{ week: mode === 'Woche' }"
     >
       <div class="hours" :style="{ '--cols': mode === 'Woche' ? 7 : 1 }">
-        <div v-if="mode === 'Woche'" class="week-head">
-          <span /><button
-            v-for="d in days"
-            :key="d"
-            :class="{ selected: d === today }"
-            @click="update({ ansicht: 'Tag', datum: d })"
-          >
-            {{ dateLabel(d) }}
-          </button>
+        <div v-if="mode === 'Woche' || hasAllDay" class="week-head">
+          <template v-if="mode === 'Woche'">
+            <span /><button
+              v-for="d in days"
+              :key="d"
+              :class="{ selected: d === today }"
+              @click="update({ ansicht: 'Tag', datum: d })"
+            >
+              {{ dateLabel(d) }}
+            </button>
+          </template>
+          <template v-if="hasAllDay">
+            <small>Ganztags</small>
+            <div
+              class="cell"
+              v-for="d in timelineDays"
+              :key="d"
+              @dragover.prevent
+              @drop.prevent="drop(d)"
+            >
+              <RouterLink
+                v-for="i in allDay(d)"
+                :key="i.id"
+                class="appointment"
+                :style="{ '--person': personColor(i.person) }"
+                :to="link(i.id, d)"
+                draggable="true"
+                @dragstart="dragged = i"
+                @dragend="dragged = null"
+              >
+                {{ i.emoji }} {{ i.title }}
+              </RouterLink>
+            </div>
+          </template>
         </div>
         <div v-for="h in hours" :key="h" class="hour">
           <small>{{ h }}</small>
           <div
-            v-for="d in mode === 'Woche' ? days : [day]"
+            v-for="d in timelineDays"
             :key="d"
             class="cell"
             @dragover.prevent
@@ -174,7 +210,7 @@ watch(
           >
             <RouterLink
               v-for="i in events(d).filter(
-                (i) => i.time.slice(0, 2) === h.slice(0, 2),
+                (i) => !i.allDay && i.time.slice(0, 2) === h.slice(0, 2),
               )"
               :key="i.id"
               class="appointment"

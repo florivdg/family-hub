@@ -2,7 +2,15 @@
 import { computed, ref, onMounted } from "vue";
 import { useRoute } from "vue-router";
 import { Trash2, Check } from "@lucide/vue";
-import { items, addItem, eventIcons, removeItem, toggle } from "@/stores/items";
+import {
+  items,
+  addItem,
+  eventIcons,
+  removeItem,
+  toggle,
+  googleCalendar,
+} from "@/stores/items";
+import { useEventDraft, useEventWrite } from "@/composables/useGoogleCalendar";
 import { family } from "@/stores/family";
 import { notify } from "@/stores/ui";
 import { useDay } from "@/composables/useDay";
@@ -13,35 +21,50 @@ const { day } = useDay();
 const event = route.name === "Termin",
   fresh = route.params.id === "neu";
 const kind = event ? "Termin" : "Aufgabe";
+const remote = event && googleCalendar;
+const saved = remote && !fresh ? useEventDraft(route.params.id) : null;
+const { write, isLoading } = useEventWrite();
 const title = ref();
 const draft = ref({
   title: "",
   person: family[route.query.person] ? Number(route.query.person) : 0,
   ...(event
-    ? { day: day.value, time: route.query.zeit || "09:00", emoji: "📅" }
+    ? {
+        day: day.value,
+        time: route.query.zeit || "09:00",
+        emoji: "📅",
+        duration: 60,
+      }
     : {}),
 });
 const item = computed(() =>
   fresh
     ? draft.value
-    : items.value.find(
-        (i) => String(i.id) === route.params.id && !!i.day === event,
-      ),
+    : saved
+      ? saved.draft.value
+      : items.value.find(
+          (i) => String(i.id) === route.params.id && !!i.day === event,
+        ),
 );
 onMounted(() => {
   if (fresh) title.value?.focus();
 });
-function save() {
+async function save() {
   item.value.title = title.value.value.trim();
-  if (fresh) {
+  if (remote) {
+    if (!item.value.title || !(await write(item.value))) return;
+  } else if (fresh) {
     if (!draft.value.title.trim()) return;
     addItem(draft.value);
     notify(kind + " erstellt");
   }
   emit("close", item.value.day);
 }
-function erase() {
-  removeItem(item.value);
+async function erase() {
+  if (remote) {
+    if (!window.confirm("Termin aus dem Familienkalender löschen?")) return;
+    if (!(await write(item.value, true))) return;
+  } else removeItem(item.value);
   emit("close");
 }
 function change(e, key) {
@@ -84,12 +107,26 @@ function change(e, key) {
           :value="item.day"
           @change="change($event, 'day')"
       /></label>
-      <label
+      <label v-if="!item.allDay"
         >Uhrzeit<input
           type="time"
           required
           :value="item.time"
           @change="change($event, 'time')"
+      /></label>
+      <label v-if="remote && !item.allDay"
+        >Dauer in Minuten<input
+          type="number"
+          min="1"
+          max="525600"
+          required
+          v-model.number="item.duration"
+      /></label>
+      <label v-if="remote" class="row"
+        >Ganztägig<input
+          type="checkbox"
+          v-model="item.allDay"
+          @change="item.duration = item.allDay ? 1440 : 60"
       /></label>
     </template>
     <template v-else>
@@ -112,12 +149,13 @@ function change(e, key) {
         placeholder="Notiz hinzufügen …"
       />
     </label>
-    <button class="pill primary">
+    <button class="pill primary" :disabled="isLoading">
       {{ fresh ? kind + " erstellen" : "Fertig" }}
     </button>
-    <button type="button" v-if="!fresh" @click="erase">
+    <button type="button" v-if="!fresh" :disabled="isLoading" @click="erase">
       <Trash2 /> Löschen
     </button>
   </form>
-  <p v-else>Eintrag nicht gefunden.</p>
+  <p v-else-if="saved?.isPending.value">Termin wird geladen …</p>
+  <p v-else>{{ saved?.error.value?.message || "Eintrag nicht gefunden." }}</p>
 </template>

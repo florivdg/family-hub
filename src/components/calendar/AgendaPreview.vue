@@ -31,7 +31,8 @@ const { day, heading, move, queryFor, events, link, create } = useCalendar();
           i.emoji
         }}</span>
         <span class="label"
-          >{{ i.title }}<small>{{ clock(i.time) }}</small></span
+          >{{ i.title
+          }}<small>{{ i.allDay ? "Ganztags" : clock(i.time) }}</small></span
         ><MemberAvatar :person="i.person" />
       </RouterLink>
       <button v-if="!events(day).length" class="empty" @click="create(day)">

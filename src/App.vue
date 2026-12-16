@@ -1,6 +1,11 @@
 <script setup>
 import { ArrowLeft, X } from "@lucide/vue";
 import { happy } from "@/stores/ui";
+import { googleCalendar } from "@/stores/items";
+import {
+  useGoogleCalendar,
+  calendarError,
+} from "@/composables/useGoogleCalendar";
 import { useWorkspace } from "@/composables/useWorkspace";
 import AppHeader from "@/components/layout/AppHeader.vue";
 import AppToast from "@/components/ui/AppToast.vue";
@@ -8,8 +13,12 @@ import ItemDetails from "@/components/items/ItemDetails.vue";
 import PipChat from "@/components/chat/PipChat.vue";
 import PipMascot from "@/components/chat/PipMascot.vue";
 const { section, panel, closePanel } = useWorkspace();
+const retry = googleCalendar ? useGoogleCalendar() : null;
 </script>
 <template>
+  <button v-if="calendarError" class="toast" @click="retry()">
+    Kalender nicht aktuell · Erneut laden
+  </button>
   <RouterView v-if="$route.meta.standalone" />
   <template v-else>
     <AppHeader :section="section" />

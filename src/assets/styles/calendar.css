@@ -125,6 +125,17 @@
   font-size: 13px;
   min-height: 42px;
 }
+.week-head button {
+  min-height: 42px;
+}
+.week-head small {
+  font-size: 11px;
+  align-self: center;
+}
+.editor input[type="checkbox"] {
+  width: auto;
+  accent-color: var(--accent);
+}
 .hour {
   min-height: 58px;
 }

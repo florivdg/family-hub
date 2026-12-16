@@ -45,13 +45,15 @@ watchPostEffect(() => {
         <div v-if="m.to" class="answer">
           <template v-for="entry in m.entries" :key="entry.id">
             <RouterLink
-              v-if="items.includes(entry)"
+              v-if="items.some((i) => i.id === entry.id)"
               :to="detail(entry)"
               class="row"
               >{{ entry.emoji }} {{ entry.title }}
               <small>{{
                 entry.day
-                  ? clock(entry.time)
+                  ? entry.allDay
+                    ? "Ganztags"
+                    : clock(entry.time)
                   : entry.done
                     ? "Erledigt"
                     : (family[entry.person] ?? "Alle")

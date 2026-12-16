@@ -1,5 +1,10 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, watchEffect } from "vue";
+import {
+  kidsWeek,
+  calendarPending,
+  calendarError,
+} from "@/composables/useGoogleCalendar";
 import {
   ChevronLeft,
   ChevronRight,
@@ -44,6 +49,9 @@ const shortTitles = {
 
 const today = ref(dayKey(new Date()));
 const offset = ref(0);
+watchEffect(() => {
+  kidsWeek.value = shift(monday(today.value), offset.value * 7);
+});
 const days = computed(() => {
   const start = shift(monday(today.value), offset.value * 7);
   return Array.from({ length: 7 }, (_, index) => {
@@ -91,6 +99,7 @@ onMounted(() => {
   document.addEventListener("fullscreenchange", syncFullscreen);
 });
 onUnmounted(() => {
+  kidsWeek.value = null;
   clearInterval(timer);
   document.removeEventListener("visibilitychange", refreshDay);
   document.removeEventListener("fullscreenchange", syncFullscreen);
@@ -186,7 +195,9 @@ onUnmounted(() => {
             }}</span>
             <strong>{{ shortTitles[event.title] ?? event.title }}</strong>
             <div class="who">
-              <time :datetime="event.time">{{ event.time }}</time>
+              <time :datetime="event.allDay ? event.day : event.time">{{
+                event.allDay ? "Ganztags" : event.time
+              }}</time>
               <UsersRound
                 v-if="event.person === -1"
                 role="img"
@@ -195,7 +206,9 @@ onUnmounted(() => {
               <MemberAvatar v-else :person="event.person" />
             </div>
           </div>
-          <div v-if="!day.events.length" class="free">Frei</div>
+          <div v-if="!day.events.length" class="free">
+            {{ calendarPending || calendarError ? "…" : "Frei" }}
+          </div>
         </div>
       </section>
     </div>

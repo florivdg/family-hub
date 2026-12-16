@@ -78,7 +78,8 @@ const unread = ref(true);
         <template #icon><Bell /></template>
         <strong>Heute</strong>
         <RouterLink v-for="i in schedule(today)" :key="i.id" :to="detail(i)"
-          >{{ i.emoji }} {{ i.time }} · {{ i.title }}</RouterLink
+          >{{ i.emoji }} {{ i.allDay ? "Ganztags" : i.time }} ·
+          {{ i.title }}</RouterLink
         >
         <span v-if="!schedule(today).length">Keine Termine heute</span>
       </BasePopover>
