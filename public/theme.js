@@ -1,9 +1,12 @@
-try {
+{
+  let theme;
+  try {
+    theme = localStorage.getItem("kinly-theme");
+  } catch {
+    /* A wall display can run with storage disabled. */
+  }
   document.documentElement.dataset.theme =
-    localStorage.getItem("kinly-theme") ??
-    (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    theme ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
   if (document.documentElement.dataset.theme === "dark")
     document.querySelector('meta[name="theme-color"]').content = "#14121b";
-} catch {
-  /* The system theme remains available when storage is disabled. */
 }

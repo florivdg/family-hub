@@ -111,14 +111,23 @@ async function chat(page: Page, person: number, info: TestInfo) {
 }
 
 async function wallDisplay(page: Page, browser: Browser) {
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.getByRole("button", { name: "Dunkelmodus" }).click();
+  await page.goto("/kinder");
+  await expect(page.locator(".kids-week")).toHaveCSS("color-scheme", "dark");
+  await fits(page);
   await page.goto("/einstellungen");
   await expect(page.getByRole("heading", { name: "Pip-Nutzung" })).toBeVisible();
   await page.getByRole("button", { name: "Link erstellen" }).click();
   const url = await page.getByLabel("Privater Display-Link").inputValue();
   await fits(page);
-  const wall = await browser.newPage();
+  const wall = await browser.newPage({
+    colorScheme: "dark",
+    viewport: page.viewportSize(),
+  });
   await wall.goto(url);
   await expect(wall.locator(".day")).toHaveCount(7);
+  await wallTheme(wall);
   await wall.getByLabel("Nächste Woche").click();
   await expect(wall.locator(".day[aria-current]")).toHaveCount(0);
   page.once("dialog", (d) => void d.accept());
@@ -130,4 +139,22 @@ async function wallDisplay(page: Page, browser: Browser) {
   await wall.reload();
   await expect(wall.getByText(/ungültig oder gesperrt/)).toBeVisible();
   await wall.close();
+}
+
+async function wallTheme(wall: Page) {
+  const toggle = wall.getByRole("button", { name: "Dunkelmodus" });
+  const week = wall.locator(".kids-week");
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect(week).toHaveCSS("color-scheme", "dark");
+  const today = wall.locator(".day[aria-current]");
+  const fill = await today.evaluate((el) => getComputedStyle(el).backgroundColor);
+  await fits(wall);
+  await wall.emulateMedia({ colorScheme: "light" });
+  await expect(week).toHaveCSS("color-scheme", "light");
+  await expect(today).not.toHaveCSS("background-color", fill);
+  await toggle.click();
+  await expect(today).toHaveCSS("background-color", fill);
+  await wall.reload();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect(today).toHaveCSS("background-color", fill);
 }

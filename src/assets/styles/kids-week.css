@@ -1,9 +1,7 @@
 .kids-week {
-  --ink: #332f40;
-  --secondary: #706b7e;
-  --purple: #7650bb;
-  --highlight: #efe8fc;
-  color-scheme: light;
+  --ink: light-dark(#332f40, #f8f5ff);
+  --secondary: light-dark(#706b7e, #cec8df);
+  --highlight: light-dark(#efe8fc, #362e50);
   width: 100%;
   max-width: none;
   min-height: 100dvh;
@@ -11,7 +9,7 @@
   flex-direction: column;
   padding: max(4dvh, env(safe-area-inset-top)) max(2.5vw, env(safe-area-inset-right))
     max(4dvh, env(safe-area-inset-bottom)) max(2.5vw, env(safe-area-inset-left));
-  background: linear-gradient(#fffbf5, #fff 42%);
+  background: linear-gradient(light-dark(#fffbf5, #201b32), var(--page) 42%);
   color: var(--ink);
   font:
     650 16px/1.2 "Nunito Variable",
@@ -26,7 +24,10 @@
 .day {
   text-align: center;
   border-radius: clamp(18px, 2.1vw, 40px);
-  background: color-mix(in srgb, var(--pastel) 34%, white);
+  background: light-dark(
+    color-mix(in srgb, var(--pastel) 34%, white),
+    color-mix(in srgb, var(--tone) 19%, #1b1927)
+  );
   padding-bottom: 2.5dvh;
 }
 .day:nth-child(1) {
@@ -58,16 +59,18 @@
   --tone: #9a4264;
 }
 .day[aria-current] {
-  --pastel: #825ccb;
-  --tone: white;
-  background: #f3eefe;
-  box-shadow: inset 0 0 0 2px var(--pastel);
+  background: light-dark(#f3eefe, #31264b);
+  box-shadow: inset 0 0 0 2px light-dark(#825ccb, #b798fb);
+}
+.day[aria-current] h2 {
+  background: light-dark(#825ccb, #7652bb);
+  color: white;
 }
 .day h2 {
   display: flex;
   flex-direction: column;
   align-items: center;
-  background: var(--pastel);
+  background: light-dark(var(--pastel), color-mix(in srgb, var(--tone) 55%, #1b1927));
   padding: 1.65dvh 0 2.3dvh;
   border-radius: inherit;
   border-bottom-left-radius: 50% 1.5dvh;
@@ -76,7 +79,7 @@
     800 clamp(14px, min(1.55vw, 2.6dvh), 32px)/1.2 "Nunito Variable",
     sans-serif;
   letter-spacing: -0.02em;
-  color: var(--tone);
+  color: light-dark(var(--tone), var(--pastel));
 }
 .day h2 time {
   position: relative;
@@ -90,8 +93,8 @@
   margin-bottom: 0.15em;
 }
 .day[aria-current] h2 time {
-  background: white;
-  color: var(--purple);
+  background: light-dark(white, #eee4ff);
+  color: light-dark(#7650bb, #4d2b88);
   border-radius: 50%;
 }
 .day h2 img {

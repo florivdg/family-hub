@@ -189,6 +189,10 @@ Im Kalender öffnet „Kinderansicht“ die Wochenübersicht unter `/kinder`.
 Sie zeigt die Termine von Montag bis Sonntag. „Heute“ führt zur aktuellen
 Woche zurück. Bei einem Datumswechsel aktualisiert sich die Ansicht automatisch.
 
+Die Kinderansicht übernimmt das Farbschema von Kinly. Ohne gespeicherte Auswahl
+folgt sie auch im laufenden Betrieb dem Tag- und Nachtmodus des Geräts. Ein Tipp
+auf Sonne oder Mond oben links speichert die eigene Wahl auf diesem Gerät.
+
 Für ein eigenes Display unter „Einstellungen → Wanddisplay“ einen Namen
 eingeben und einen Link erstellen. Den QR-Code mit dem Tablet scannen oder
 den einmalig sichtbaren Link kopieren. Auf dem Tablet ohne angemeldetes

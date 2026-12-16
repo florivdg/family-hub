@@ -1,5 +1,6 @@
 <script setup>
-import WeekSun from "@/components/calendar/WeekSun.vue";
+import WeekSky from "@/components/calendar/WeekSky.vue";
+import { dark } from "@/stores/ui";
 import { ref, onMounted, onUnmounted } from "vue";
 import { ChevronLeft, ChevronRight, Maximize, Minimize, X } from "@lucide/vue";
 const offset = defineModel("offset");
@@ -25,7 +26,15 @@ onUnmounted(() => {
 </script>
 <template>
   <div class="week-bar">
-    <WeekSun />
+    <button
+      class="sky"
+      aria-label="Dunkelmodus"
+      :aria-pressed="dark"
+      :title="dark ? 'Hellen Modus aktivieren' : 'Dunkelmodus aktivieren'"
+      @click="dark = !dark"
+    >
+      <WeekSky :night="dark" />
+    </button>
     <div class="week-title">
       <h1>Unsere Woche</h1>
       <p aria-live="polite">
@@ -72,10 +81,15 @@ onUnmounted(() => {
   margin: 0 0.4vw 4dvh;
   gap: 0.8vw;
 }
-.kids-week .week-bar .sun {
-  width: clamp(48px, 8vmin, 100px);
-  rotate: -10deg;
+.week-bar .sky {
+  --size: clamp(48px, 8vmin, 100px);
+  width: var(--size);
+  height: var(--size);
+  flex: none;
   margin-right: 0.4vw;
+}
+.kids-week .week-bar .sky svg {
+  width: var(--size);
 }
 .week-title {
   margin-right: auto;
@@ -96,7 +110,7 @@ onUnmounted(() => {
   margin-right: 1.2vw;
   border-radius: 100px;
   background: var(--highlight);
-  color: #6440a2;
+  color: light-dark(#6440a2, #dfcfff);
   font-size: clamp(16px, 2.1vmin, 30px);
   font-weight: 750;
 }
@@ -114,12 +128,12 @@ onUnmounted(() => {
 }
 .tool {
   color: var(--secondary);
-  background: white;
-  border: 1px solid #ede9e6;
+  background: var(--surface);
+  border: 1px solid light-dark(#ede9e6, var(--line));
 }
 .week-bar :is(button, a):hover {
-  background: #e3d7f9;
-  color: var(--purple);
+  background: light-dark(#e3d7f9, #493967);
+  color: light-dark(#7650bb, #f1e8ff);
 }
 .kids-week .week-bar svg {
   width: clamp(21px, 2.8vmin, 36px);
@@ -138,8 +152,8 @@ onUnmounted(() => {
     flex-wrap: wrap;
     row-gap: 1.5dvh;
   }
-  .kids-week .week-bar .sun {
-    width: 39px;
+  .week-bar .sky {
+    --size: 44px;
     margin-right: 1vw;
   }
   .kids-week h1 {
