@@ -182,16 +182,10 @@ main {
   aspect-ratio: 1;
   margin: 0 auto 24px;
 }
-.pip canvas,
-.pip svg {
+.pip-model {
   position: absolute;
-  width: 100%;
   inset: 0;
-  animation: bob 5s ease-in-out infinite;
-}
-.pip:hover canvas,
-.pip:hover svg {
-  rotate: 6deg;
+  pointer-events: none;
 }
 .pip:before {
   content: "";
@@ -234,26 +228,6 @@ main {
   width: 9px;
   height: 11px;
   top: 30%;
-}
-.eyes {
-  transform-origin: 50% 53%;
-  animation: blink 5s infinite;
-}
-@keyframes blink {
-  0%,
-  44%,
-  48%,
-  100% {
-    transform: scaleY(1);
-  }
-  46% {
-    transform: scaleY(0.08);
-  }
-}
-@keyframes bob {
-  50% {
-    transform: translateY(-5px);
-  }
 }
 h1,
 h2,

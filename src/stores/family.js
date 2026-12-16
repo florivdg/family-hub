@@ -1,12 +1,12 @@
 import { reactive, watch } from "vue";
-export const family = reactive(
-  JSON.parse(localStorage.getItem("kinly-family")) ?? [
-    "Jamie",
-    "Alex",
-    "Mia",
-    "Leo",
-  ],
-);
+const defaults = ["Jamie", "Alex", "Mia", "Leo"];
+const saved = JSON.parse(localStorage.getItem("kinly-family"));
+const previous = ["Jamie", "Alex", "Mia", "Leo"];
+if (saved && previous.every((name, index) => saved[index] === name)) {
+  saved.splice(0, previous.length, ...defaults);
+  localStorage.setItem("kinly-family", JSON.stringify(saved));
+}
+export const family = reactive(saved ?? defaults);
 watch(family, (value) =>
   localStorage.setItem("kinly-family", JSON.stringify(value)),
 );

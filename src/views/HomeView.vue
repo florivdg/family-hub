@@ -17,7 +17,7 @@ const pending = computed(() => tasks().filter((i) => !i.done).length);
 </script>
 <template>
   <section class="welcome">
-    <PipMascot :class="{ happy }" @click="openChat($router)" />
+    <PipMascot follow-cursor :class="{ happy }" @click="openChat($router)" />
     <h1>{{ greeting }}, {{ family[0] }}!</h1>
     <p>
       Heute: {{ count }} {{ count === 1 ? "Termin" : "Termine" }} und
