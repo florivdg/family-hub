@@ -1,5 +1,6 @@
 {
   "$schema": "./node_modules/fallow/schema.json",
+  "ignoreBinaries": ["portless"],
   "supportEntry": ["experiments/pip-flue/pip.ts", "e2e/fixture.ts"],
   "dynamicallyLoaded": ["src/components/chat/pip/catalogue.js"]
 }

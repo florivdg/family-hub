@@ -5,8 +5,8 @@ import { useQuery, useMutation } from "@pinia/colada";
 import { Monitor } from "@lucide/vue";
 import QRCode from "qrcode";
 import { notify } from "@/stores/ui";
+import { localCalendar as local } from "@/config";
 
-const local = location.hostname === "localhost";
 const label = ref("Küche");
 /** @type {import("vue").Ref<{id:string,url:string}|null>} */
 const issued = ref(null);

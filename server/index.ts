@@ -7,8 +7,10 @@ import { householdApi } from "./household.ts";
 import { localCalendar } from "./local-calendar.ts";
 import { routes } from "./routes.ts";
 import { google } from "./google.ts";
+import { startVite } from "./dev.ts";
 
 const local = Bun.argv.includes("--local");
+const dev = local && Bun.argv.includes("--dev");
 const storage = dataDir(local, "server");
 const { dir } = storage;
 const database = new Database(join(dir, "kinly.sqlite"), { create: true });
@@ -25,14 +27,18 @@ const config = authConfig(dir, local);
 const authDb = new Database(join(dir, "auth.sqlite"), { create: true });
 const auth = await authentication(authDb, config);
 const api = routes(database, services, auth, agent?.respond);
-const files = new Set(new Bun.Glob("**/*").scanSync({ cwd: "dist", onlyFiles: true }));
-const index = (await Bun.file("dist/index.html").text()).replace(
-  "<html ",
-  local ? '<html data-calendar="local" ' : '<html data-calendar="google" ',
-);
+const root = dev ? "public" : "dist";
+const files = new Set(new Bun.Glob("**/*").scanSync({ cwd: root, onlyFiles: true }));
+const index = dev
+  ? ""
+  : (await Bun.file("dist/index.html").text()).replace(
+      "<html ",
+      local ? '<html data-calendar="local" ' : '<html data-calendar="google" ',
+    );
 const handle = httpHandler({
   origin: config.origin,
   local,
+  photoRoot: root,
   files,
   index,
   api,
@@ -48,7 +54,7 @@ const handle = httpHandler({
 const server = Bun.serve({
   // The container sets KINLY_HOST=0.0.0.0; it publishes no port to the host.
   hostname: local ? "127.0.0.1" : Bun.env.KINLY_HOST || "127.0.0.1",
-  port: Number(Bun.env.PORT ?? 3000),
+  port: dev ? 0 : Number(Bun.env.PORT ?? 3000),
   maxRequestBodySize: 65536,
   fetch(request, server) {
     return handle(request, server.requestIP(request)?.address);
@@ -60,9 +66,12 @@ console.log(
   agent ? "Pip enabled" : "Pip disabled",
 );
 let closing = false;
-async function close(signal: string) {
+const vite = dev ? startVite(server.port!, config.origin) : undefined;
+if (vite) void vite.exited.then((code) => close("Vite exit", code));
+async function close(signal: string, code = 0) {
   if (closing) return;
   closing = true;
+  vite?.kill();
   console.log("Kinly stopping after", signal);
   // Let running requests finish, but don't let a long Pip stream block
   // shutdown past Docker's grace period.
@@ -78,7 +87,7 @@ async function close(signal: string) {
     db.close();
   }
   storage[Symbol.dispose]();
-  process.exit(0);
+  process.exit(code);
 }
 process.once("SIGINT", () => void close("SIGINT"));
 process.once("SIGTERM", () => void close("SIGTERM"));

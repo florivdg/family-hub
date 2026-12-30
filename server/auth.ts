@@ -8,11 +8,10 @@ import { twoFactor } from "better-auth/plugins/two-factor";
 import { passkey } from "@better-auth/passkey";
 import * as v from "valibot";
 import type { Profile } from "./household.ts";
+import { localOrigin } from "./local-origin.ts";
 
 export function authConfig(dir: string, local: boolean, createSecret = true) {
-  const origin = local
-    ? "http://localhost:" + (Bun.env.PORT || 3000)
-    : Bun.env.BETTER_AUTH_URL;
+  const origin = local ? localOrigin(Bun.env) : Bun.env.BETTER_AUTH_URL;
   if (
     !origin ||
     new URL(origin).origin !== origin ||

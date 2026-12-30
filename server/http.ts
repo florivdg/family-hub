@@ -2,6 +2,7 @@ type HttpOptions = {
   origin: string;
   local: boolean;
   files: Set<string>;
+  photoRoot?: "public" | "dist";
   index: string;
   api: (request: Request) => Promise<Response>;
   signedIn: (request: Request) => Promise<boolean>;
@@ -114,6 +115,7 @@ export function httpHandler({
   origin,
   local,
   files,
+  photoRoot = "dist",
   index,
   api,
   signedIn,
@@ -124,7 +126,7 @@ export function httpHandler({
   async function photo(request: Request, pathname: string) {
     if (!(await signedIn(request))) return new Response(null, { status: 401 });
     if (files.has(pathname.slice(1)))
-      return new Response(Bun.file("dist" + pathname), {
+      return new Response(Bun.file(photoRoot + pathname), {
         headers: { "Cache-Control": "private, no-store" },
       });
     return new Response(null, { status: 404 });

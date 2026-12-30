@@ -41,8 +41,31 @@ Beim ersten Start das Konto einmalig anlegen. Das Skript fragt das Passwort
 verdeckt ab (12 bis 128 Zeichen). Für spätere Starts reicht `bun run local`.
 [Kinly öffnen](http://localhost:3000) und mit dem Elternkonto anmelden.
 Der lokale Testkalender funktioniert ohne Google. Die Daten bleiben unter
-`.kinly/local` und werden nicht auf den VPS übertragen. Für Passkeys lokal
-`localhost` verwenden. Der Testserver ist nur für diesen Rechner gedacht.
+`.kinly/local` und werden nicht auf den VPS übertragen. Der Testserver ist
+nur für diesen Rechner gedacht.
+
+## Entwicklung mit Portless
+
+Nach dem einmaligen Anlegen des Elternkontos startet `bun run dev` die App
+mit demselben lokalen Testkalender, Anmeldung und Vue-Hot-Reload.
+[Portless](https://portless.sh) muss im Pfad liegen (`npm install -g portless`).
+Die von Kinly ausgegebene Adresse öffnen. Bei Änderungen am Bun-Server
+den Befehl neu starten. `bun run local` vorher beenden, da beide denselben
+Datenordner verwenden.
+
+Auf diesem Mac leitet Caddy HTTPS für `*.localhost` an Portless auf
+`127.0.0.1:1355` weiter. In einer Shell ohne die lokalen Einstellungen:
+
+```sh
+PORTLESS_PORT=1355 PORTLESS_HTTPS=0 PORTLESS_PUBLIC_HTTPS=1 bun run dev
+```
+
+Im Hauptverzeichnis [Kinly öffnen](https://kinly.localhost). In Git-Worktrees
+kommt der Branchname als Präfix hinzu. `portless list` zeigt die interne
+HTTP-Adresse. Ohne Caddy die drei Variablen weglassen. Mit `PORTLESS=0 bun run dev`
+läuft Vite mit der lokalen API direkt auf `http://localhost:3000`.
+Bei einem Wechsel von `localhost` zu `kinly.localhost` zuerst mit Passwort
+anmelden und bei Bedarf einen Passkey für den neuen Host hinzufügen.
 
 ## Elternkonten und Kinder
 
@@ -176,7 +199,7 @@ Vite startet die Demo mit lokalen Beispieldaten ohne Verbindung zu Google.
 
 ```sh
 bun install
-bun run dev
+bun run demo
 ```
 
 `bun run build` erzeugt `dist/`. Mit `bun run preview` lässt sich der Build
