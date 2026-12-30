@@ -261,7 +261,7 @@ bun run test:e2e
 
 `deploy/smoke.sh` prüft mit Docker Compose ab 2.24.4 den Produktionsbuild samt Traefik, Anmeldelimit, Elternkonto und verschlüsselter Wiederherstellung. Es verwendet eigene Wegwerfdaten, interne Testnetze ohne veröffentlichte Ports und keinen externen Kalender.
 
-Die [Browser-Tests](e2e/kinly.pw.ts) verwenden eine temporäre lokale App mit eigenen Konten, ohne produktive Daten. Die [Dokumenttests](experiments/pip-flue/README.md) verwenden simulierte Antworten und erstellen echte lokale Beispieldateien. Die [CI](.github/workflows/ci.yml) prüft zusätzlich beide Abhängigkeitsbäume und den Container-Build. Für `main` und Tags wie `v1.0.0` veröffentlicht sie danach das Image `ghcr.io/florivdg/family-hub`.
+Die [Browser-Tests](e2e/kinly.pw.ts) verwenden eine temporäre lokale App mit eigenen Konten, ohne produktive Daten. Die [Dokumenttests](experiments/pip-flue/README.md) verwenden simulierte Antworten und erstellen echte lokale Beispieldateien. Die [CI](.github/workflows/ci.yml) prüft zusätzlich beide Abhängigkeitsbäume und den Container-Build. Für `main` und Tags wie `v1.0.0` veröffentlicht sie danach das Image `ghcr.io/florivdg/kinly`.
 
 ## Orientierung im Code
 

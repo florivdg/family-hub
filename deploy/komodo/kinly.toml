@@ -12,7 +12,7 @@ project_name = "kinly"
 # compose.yaml comes from the repository. Repository and image are public. A
 # private fork also needs git_account, registry_provider and registry_account.
 git_provider = "github.com"
-repo = "florivdg/family-hub"
+repo = "florivdg/kinly"
 branch = "main"
 file_paths = ["compose.yaml"]
 

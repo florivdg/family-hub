@@ -15,7 +15,7 @@ services:
   kinly:
     <<: *hardening
     # Published by CI. No `build` here: Komodo would then skip the pull.
-    image: ${KINLY_IMAGE:-ghcr.io/florivdg/family-hub}:${KINLY_TAG:-latest}
+    image: ${KINLY_IMAGE:-ghcr.io/florivdg/kinly}:${KINLY_TAG:-latest}
     restart: unless-stopped
     environment:
       KINLY_HOST: 0.0.0.0
@@ -61,7 +61,7 @@ services:
   # One-shot job, never started by `up`: docker compose run --rm backup
   backup:
     <<: *hardening
-    image: ${KINLY_IMAGE:-ghcr.io/florivdg/family-hub}:${KINLY_TAG:-latest}
+    image: ${KINLY_IMAGE:-ghcr.io/florivdg/kinly}:${KINLY_TAG:-latest}
     profiles: [tools]
     entrypoint: ["bun", "deploy/backup.ts"]
     command: ["create"]

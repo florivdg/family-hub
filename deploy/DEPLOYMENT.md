@@ -2,7 +2,7 @@
 
 Kinly läuft als Komodo-Stack hinter dem vorhandenen Traefik unter `kinly.example.com`:
 
-- **CI** prüft jeden Push auf `main` und veröffentlicht danach das Image `ghcr.io/florivdg/family-hub`.
+- **CI** prüft jeden Push auf `main` und veröffentlicht danach das Image `ghcr.io/florivdg/kinly`.
 - **Komodo** klont das Repository, holt das Image und startet den Dienst **kinly**. Er veröffentlicht keinen Port.
 - **Traefik** übernimmt HTTPS und leitet an `kinly:3000` weiter. Die Labels stehen in [compose.yaml](../compose.yaml).
 
