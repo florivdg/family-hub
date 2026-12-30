@@ -24,14 +24,14 @@ lassen sich nicht zurücksetzen.
 
 ### Im Compose-Betrieb
 
-Den Eingang über Caddy und die App anhalten. Die Kontoverwaltung läuft anschließend mit dem bestehenden Volume und den Einstellungen des App-Containers.
+Auf dem Server die App anhalten. Die Kontoverwaltung läuft anschließend mit dem bestehenden Volume und den Einstellungen des App-Containers.
 
 ```sh
-cd /opt/kinly
-sudo deploy/kinly-compose stop caddy app
-sudo deploy/kinly-compose run --rm --no-deps app bun run parent --list
-sudo deploy/kinly-compose run --rm --no-deps app bun run parent --reset-password 1
-sudo deploy/kinly-compose up -d --no-build --wait app caddy
+kinly() { sudo docker compose -f /etc/komodo/stacks/kinly/compose.yaml "$@"; }
+kinly stop kinly
+kinly run --rm --no-deps kinly bun run parent --list
+kinly run --rm --no-deps kinly bun run parent --reset-password 1
+kinly up -d --wait kinly
 ```
 
 Für den Verlust aller Faktoren den Reset-Befehl durch die unten beschriebene vollständige Wiederherstellung ersetzen. Fehlt bei einem bestehenden Konto `auth.secret`, die passende Sicherung wiederherstellen. Kinly bricht den Start ab, wenn nur eine der beiden Dateien `auth.sqlite` und `auth.secret` vorhanden ist.

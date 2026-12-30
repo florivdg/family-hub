@@ -61,7 +61,7 @@ test("behind a proxy only the configured proxy may supply the client IP", async 
     index: "<html>Kinly</html>",
     signedIn: async () => false,
     api: async (req) => Response.json(req.headers.get("x-forwarded-for")),
-    trustedProxies: parseTrustedProxies(" 172.30.0.2 ,, "),
+    trustedProxies: parseTrustedProxies(" 192.0.2.7 ,, 172.16.0.0/12"),
   });
   const ip = async (socket: string, forwarded?: string) =>
     (
@@ -72,12 +72,18 @@ test("behind a proxy only the configured proxy may supply the client IP", async 
         socket,
       )
     ).json();
-  // Caddy is the peer: use the entry it appended, never a client-sent one.
+  // Traefik is the peer: use the entry it appended, never a client-sent one.
   expect(await ip("::ffff:172.30.0.2", "6.6.6.6, 198.51.100.7")).toBe("198.51.100.7");
   expect(await ip("172.30.0.2", "not an ip")).toBe("172.30.0.2");
   // Anyone else (another container, a direct connection) cannot spoof it.
-  expect(await ip("172.30.0.9", "198.51.100.7")).toBe("172.30.0.9");
+  expect(await ip("172.32.0.9", "198.51.100.7")).toBe("172.32.0.9");
+  expect(await ip("192.0.2.7", "2001:db8::1")).toBe("2001:db8::1");
+  expect(await ip("192.0.2.8", "198.51.100.7")).toBe("192.0.2.8");
   expect(await ip("::ffff:10.0.0.5")).toBe("10.0.0.5");
+  for (const bad of ["traefik", "10.0.0.0/33", "10.0.0.0/", "10.0.0.0/8/8"])
+    expect(() => parseTrustedProxies(bad)).toThrow();
+  const page = await handle(new Request(origin + "/"), "172.30.0.2");
+  expect(page.headers.get("strict-transport-security")).toContain("max-age=31536000");
 });
 
 test("/healthz answers without origin checks and reports failures", async () => {

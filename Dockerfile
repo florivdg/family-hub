@@ -2,14 +2,15 @@
 # Kinly: Vue frontend built with Vite, served by the Bun server.
 ARG BUN_VERSION=1.4.5
 
-FROM oven/bun:${BUN_VERSION} AS build
+# Kinly runs no native packages, so these stages build once for every platform.
+FROM --platform=$BUILDPLATFORM oven/bun:${BUN_VERSION} AS build
 WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
 COPY . .
 RUN bun run build
 
-FROM oven/bun:${BUN_VERSION} AS deps
+FROM --platform=$BUILDPLATFORM oven/bun:${BUN_VERSION} AS deps
 WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile --production

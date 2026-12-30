@@ -18,7 +18,7 @@ Der Betrag ist **kein garantiertes Ausgabenlimit**. Bereits laufende Anfragen k�
 | `PIP_RATE_CACHE_WRITE_USD` |   0.125 | Cache schreiben, fünf Minuten                    |
 | `PIP_RATE_CACHE_READ_USD`  |    0.01 | Cache lesen                                      |
 
-Die vier Tokenpreise gelten pro Million Token. Die Vorgaben entsprechen der [Preisliste für Claude Haiku 5.5](https://platform.claude.com/docs/en/about-claude/pricing) bei globalem Routing. Übersteigt die Eingabe einschließlich Cache 100.000 Token, rechnet Kinly für diesen Aufruf mit dem fünffachen Preis. Bei einer Preisänderung die Variablen in `kinly.env` anpassen und den App-Container neu erstellen. Bereits verbuchte Kosten bleiben erhalten.
+Die vier Tokenpreise gelten pro Million Token. Die Vorgaben entsprechen der [Preisliste für Claude Haiku 5.5](https://platform.claude.com/docs/en/about-claude/pricing) bei globalem Routing. Übersteigt die Eingabe einschließlich Cache 100.000 Token, rechnet Kinly für diesen Aufruf mit dem fünffachen Preis. Bei einer Preisänderung die Variablen in der Komodo-Umgebung des Stacks anpassen und erneut deployen. Bereits verbuchte Kosten bleiben erhalten.
 
 ## Daten und Löschung
 

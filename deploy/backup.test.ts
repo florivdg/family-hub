@@ -89,6 +89,14 @@ function seed() {
   return kinly; // stays open: the backup must work while the app runs
 }
 
+test("only a labelled backup accepts that there is no data before the first deploy", async () => {
+  const first = await run("create", "update");
+  expect(first.code).toBe(0);
+  expect(first.out).toContain("nothing to back up");
+  expect((await run("create")).code).toBe(1);
+  expect(existsSync(backups)).toBeFalse();
+});
+
 test("encrypted backup round-trips through a safe restore", async () => {
   const live = seed();
   mkdirSync(join(root, "secrets"));

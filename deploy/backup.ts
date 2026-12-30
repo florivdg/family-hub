@@ -3,7 +3,8 @@
  * Encrypted Kinly backups.
  *
  *   bun deploy/backup.ts keygen                 print a new backup key
- *   bun deploy/backup.ts create                 snapshot, encrypt, prune
+ *   bun deploy/backup.ts create [label]         snapshot, encrypt, prune. A labelled
+ *                                               one is never pruned (before an update)
  *   bun deploy/backup.ts verify <file>          decrypt and check a backup
  *   bun deploy/backup.ts restore <file> [--replace] [--target <dir>]
  *   bun deploy/backup.ts prune
@@ -321,6 +322,34 @@ async function restore(args: string[], dataDir: string, archive: Uint8Array) {
   }
   return;
 }
+async function create(s: ReturnType<typeof settings>, label?: string) {
+  // The backup before the very first deploy has nothing to save.
+  if (
+    label &&
+    !["auth.sqlite", "kinly.sqlite"].some((n) => existsSync(join(s.dataDir, n)))
+  ) {
+    console.log("no data yet, nothing to back up");
+    return;
+  }
+  const key = await importKey(s.keyFile);
+  const now = new Date();
+  using _lock = dataLock(s.dataDir, "reader");
+  const sealed = await encrypt(snapshot(s.dataDir, now), key);
+  // Prove the archive round-trips before it counts as a backup.
+  const check = mkdtempSync(join(tmpdir(), "kinly-verify-"));
+  try {
+    unpack(await decrypt(sealed, key), check);
+  } finally {
+    rmSync(check, { recursive: true, force: true });
+  }
+  mkdirSync(s.backupDir, { recursive: true, mode: 0o700 });
+  const out = join(s.backupDir, archiveName(now, label));
+  if (existsSync(out)) throw new Error("Backup name already in use");
+  writeFileSync(out + ".partial", sealed, { mode: 0o600, flag: "wx", flush: true });
+  renameSync(out + ".partial", out);
+  console.log("created", out, sealed.length, "bytes");
+  prune(s.backupDir, s.daily, s.monthly);
+}
 async function main(args: string[]) {
   const s = settings();
   const [command, file] = args;
@@ -330,27 +359,7 @@ async function main(args: string[]) {
     );
     return;
   }
-  if (command === "create") {
-    const key = await importKey(s.keyFile);
-    const now = new Date();
-    using _lock = dataLock(s.dataDir, "reader");
-    const sealed = await encrypt(snapshot(s.dataDir, now), key);
-    // Prove the archive round-trips before it counts as a backup.
-    const check = mkdtempSync(join(tmpdir(), "kinly-verify-"));
-    try {
-      unpack(await decrypt(sealed, key), check);
-    } finally {
-      rmSync(check, { recursive: true, force: true });
-    }
-    mkdirSync(s.backupDir, { recursive: true, mode: 0o700 });
-    const out = join(s.backupDir, archiveName(now, file));
-    if (existsSync(out)) throw new Error("Backup name already in use");
-    writeFileSync(out + ".partial", sealed, { mode: 0o600, flag: "wx", flush: true });
-    renameSync(out + ".partial", out);
-    console.log("created", out, sealed.length, "bytes");
-    prune(s.backupDir, s.daily, s.monthly);
-    return;
-  }
+  if (command === "create") return create(s, file);
   if (command === "prune") return prune(s.backupDir, s.daily, s.monthly);
   if ((command === "verify" || command === "restore") && file) {
     const key = await importKey(s.keyFile);

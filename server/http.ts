@@ -1,3 +1,5 @@
+import { BlockList, isIP } from "node:net";
+
 type HttpOptions = {
   origin: string;
   local: boolean;
@@ -7,7 +9,7 @@ type HttpOptions = {
   api: (request: Request) => Promise<Response>;
   signedIn: (request: Request) => Promise<boolean>;
   /** Socket addresses of reverse proxies whose X-Forwarded-For is trusted. */
-  trustedProxies?: ReadonlySet<string>;
+  trustedProxies?: BlockList;
   /** Cheap liveness check for /healthz, e.g. a `SELECT 1`. */
   healthy?: () => boolean;
 };
@@ -28,13 +30,30 @@ function normalizeIP(address: string | undefined) {
     : value;
 }
 
+/** Comma-separated addresses or CIDR ranges, e.g. "192.0.2.1, 172.16.0.0/12". */
 export function parseTrustedProxies(value: string | undefined) {
-  return new Set(
-    (value ?? "")
-      .split(",")
-      .map((entry) => normalizeIP(entry))
-      .filter((entry): entry is string => !!entry),
-  );
+  const list = new BlockList();
+  for (const entry of (value ?? "").split(",").map((part) => part.trim())) {
+    if (!entry) continue;
+    const [address = "", prefix, ...rest] = entry.split("/");
+    const family = isIP(address);
+    const bits = family === 4 ? 32 : 128;
+    const length = prefix === undefined ? bits : Number(prefix || NaN);
+    if (
+      !family ||
+      rest.length ||
+      !Number.isInteger(length) ||
+      length < 0 ||
+      length > bits
+    )
+      throw new Error("Invalid address in KINLY_TRUSTED_PROXIES: " + entry);
+    list.addSubnet(address, length, family === 4 ? "ipv4" : "ipv6");
+  }
+  return list;
+}
+function trusts(list: BlockList, address: string) {
+  const family = isIP(address);
+  return family !== 0 && list.check(address, family === 4 ? "ipv4" : "ipv6");
 }
 
 const ipPattern = /^[0-9a-f:.]{2,45}$/i;
@@ -47,10 +66,10 @@ const ipPattern = /^[0-9a-f:.]{2,45}$/i;
 function clientAddress(
   request: Request,
   socketIP: string | undefined,
-  trustedProxies: ReadonlySet<string>,
+  trustedProxies: BlockList,
 ) {
   const peer = normalizeIP(socketIP);
-  if (peer && trustedProxies.has(peer)) {
+  if (peer && trusts(trustedProxies, peer)) {
     const forwarded = normalizeIP(
       request.headers.get("x-forwarded-for")?.split(",").at(-1),
     );
@@ -119,7 +138,7 @@ export function httpHandler({
   index,
   api,
   signedIn,
-  trustedProxies = new Set(),
+  trustedProxies = new BlockList(),
   healthy,
 }: HttpOptions) {
   const checkOrigin = originGuard(origin, local);
@@ -164,7 +183,7 @@ export function httpHandler({
     if (pathname.startsWith("/api/")) {
       request.headers.set(
         "x-forwarded-for",
-        clientAddress(request, clientIP, local ? new Set() : trustedProxies),
+        clientAddress(request, clientIP, local ? new BlockList() : trustedProxies),
       );
       const response = await api(request);
       response.headers.set("Cache-Control", "private, no-store");
@@ -174,7 +193,13 @@ export function httpHandler({
     return serveFile(request, pathname);
   }
   return async function handle(request: Request, clientIP?: string) {
-    return secure(await route(request, clientIP));
+    const response = secure(await route(request, clientIP));
+    if (!local)
+      response.headers.set(
+        "Strict-Transport-Security",
+        "max-age=31536000; includeSubDomains",
+      );
+    return response;
   };
 }
 

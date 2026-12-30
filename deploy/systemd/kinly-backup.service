@@ -5,10 +5,10 @@ After=docker.service
 
 [Service]
 Type=oneshot
-# Path of the Kinly checkout on the VPS.
-WorkingDirectory=/opt/kinly
+# Komodo's clone of the repository, with the .env it generates.
+WorkingDirectory=/etc/komodo/stacks/kinly
 EnvironmentFile=-/etc/kinly/offsite.env
-ExecStart=/opt/kinly/deploy/kinly-compose run --rm --no-deps backup create
-ExecStartPost=/opt/kinly/deploy/offsite.sh
+ExecStart=/usr/bin/docker compose run --rm --no-deps backup create
+ExecStartPost=/etc/komodo/stacks/kinly/deploy/offsite.sh
 Nice=10
 IOSchedulingClass=idle

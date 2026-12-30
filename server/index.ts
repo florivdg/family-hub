@@ -44,7 +44,7 @@ const handle = httpHandler({
   api,
   signedIn: async (request) =>
     !!(await auth.api.getSession({ headers: request.headers })),
-  // Only set in the container, where Caddy has a fixed address.
+  // Only set in the container, where Traefik is the only way in.
   trustedProxies: local ? undefined : parseTrustedProxies(Bun.env.KINLY_TRUSTED_PROXIES),
   healthy: () =>
     [database, authDb].every(

@@ -11,7 +11,7 @@ Stand `1.0.0-rc.1`. Die lokalen Tests verwenden einen Testkalender und simuliert
 Claude-Antworten. Die folgenden Schritte prüfen die echte Installation mit
 eurer Domain, den Familiengeräten und den angebundenen Diensten.
 
-Die [VPS-Anleitung](deploy/DEPLOYMENT.md) führt durch Docker Compose mit Caddy, HTTPS, persistente Volumes, verschlüsselte Sicherungen, Wiederherstellung und Rollback. Die Google-Freigabe unten zuerst einrichten. Für ein bestehendes Elternkonto gibt es eine [Anleitung zur Kontowiederherstellung](docs/recovery.md).
+Die [VPS-Anleitung](deploy/DEPLOYMENT.md) führt durch den Betrieb als Komodo-Stack hinter Traefik mit HTTPS, persistentem Volume, verschlüsselten Sicherungen, Wiederherstellung und Rollback. Die Google-Freigabe unten zuerst einrichten. Für ein bestehendes Elternkonto gibt es eine [Anleitung zur Kontowiederherstellung](docs/recovery.md).
 
 Vor der Freigabe für die Familie
 
@@ -147,7 +147,7 @@ bun run start
 Bun lauscht auf `127.0.0.1:3000`. Einen HTTPS-Reverse-Proxy davorschalten,
 der alle Pfade an Bun weiterleitet, `Host`, `Authorization` und Cookies
 durchreicht und `X-Forwarded-For` mit der echten Client-IP überschreibt.
-Nur die exakten Proxy-Adressen in `KINLY_TRUSTED_PROXIES` eintragen, bei mehreren durch Komma getrennt. Andernfalls gilt für das Anmeldelimit die direkte Verbindungsadresse. Die frühere
+Nur die Adressen des Proxys in `KINLY_TRUSTED_PROXIES` eintragen, bei mehreren durch Komma getrennt. Auch Bereiche wie `172.16.0.0/12` sind möglich. Andernfalls gilt für das Anmeldelimit die direkte Verbindungsadresse. Die frühere
 HTTP-Basic-Anmeldung entfällt. `dist` und `public` nicht direkt ausliefern,
 da Bun auch den Zugriff auf Familienfotos prüft.
 
@@ -259,9 +259,9 @@ bun run test:e2e
 
 `bun run check` prüft Formatierung, typgestütztes Linting, Typen, [Fallow](https://fallow.tools/docs/analysis/), Tests einschließlich Wiederherstellung und den Produktionsbuild. `bun run format` formatiert mit Oxfmt. `bun run lint` verwendet Oxlint mit oxlint-tsgolint. Der native TypeScript-7-Compiler prüft Server, Deployment und Browser-Tests. Für die JavaScript-API von vue-tsc ist TypeScript 6.0.3 separat als `typescript-vue` installiert. Die Vue-Prüfung umfasst Templates, JavaScript und TypeScript. Bestehende JavaScript-Funktionen dürfen untypisierte Parameter haben.
 
-`deploy/smoke.sh` prüft mit Docker Compose ab 2.24.4 den Produktionsbuild samt Caddy, Elternkonto und verschlüsselter Wiederherstellung. Es verwendet eigene Wegwerfdaten, ein internes Testnetz ohne veröffentlichte Ports und keinen externen Kalender. Das Subnetz `172.30.0.0/24` muss dafür frei sein.
+`deploy/smoke.sh` prüft mit Docker Compose ab 2.24.4 den Produktionsbuild samt Traefik, Anmeldelimit, Elternkonto und verschlüsselter Wiederherstellung. Es verwendet eigene Wegwerfdaten, interne Testnetze ohne veröffentlichte Ports und keinen externen Kalender.
 
-Die [Browser-Tests](e2e/kinly.pw.ts) verwenden eine temporäre lokale App mit eigenen Konten, ohne produktive Daten. Die [Dokumenttests](experiments/pip-flue/README.md) verwenden simulierte Antworten und erstellen echte lokale Beispieldateien. Die [CI](.github/workflows/ci.yml) prüft zusätzlich beide Abhängigkeitsbäume und den Container-Build.
+Die [Browser-Tests](e2e/kinly.pw.ts) verwenden eine temporäre lokale App mit eigenen Konten, ohne produktive Daten. Die [Dokumenttests](experiments/pip-flue/README.md) verwenden simulierte Antworten und erstellen echte lokale Beispieldateien. Die [CI](.github/workflows/ci.yml) prüft zusätzlich beide Abhängigkeitsbäume und den Container-Build. Für `main` und Tags wie `v1.0.0` veröffentlicht sie danach das Image `ghcr.io/florivdg/family-hub`.
 
 ## Orientierung im Code
 

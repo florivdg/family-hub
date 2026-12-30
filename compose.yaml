@@ -1,8 +1,7 @@
-# Kinly on a personal VPS: Caddy terminates HTTPS, the app has no published
-# port. Secrets live in /etc/kinly (see deploy/DEPLOYMENT.md), app data in the
-# kinly-data volume and encrypted backups in /var/backups/kinly.
-# Use deploy/kinly-compose instead of plain `docker compose` so the deployed
-# image tag is picked up.
+# Kinly behind an existing Traefik, deployed by Komodo from this repository
+# (deploy/komodo/kinly.toml). Komodo writes .env next to this file from the
+# stack environment. Two key files stay on the server in /etc/kinly, see
+# deploy/DEPLOYMENT.md. The app publishes no port.
 name: kinly
 
 x-hardening: &hardening
@@ -12,26 +11,46 @@ x-hardening: &hardening
   init: true
 
 services:
-  app:
+  # Not called "app": the name is also an alias in the shared Traefik network.
+  kinly:
     <<: *hardening
-    image: kinly:${KINLY_TAG:-current}
-    build: .
+    # Published by CI. No `build` here: Komodo would then skip the pull.
+    image: ${KINLY_IMAGE:-ghcr.io/florivdg/family-hub}:${KINLY_TAG:-latest}
     restart: unless-stopped
-    env_file: ${KINLY_ENV_FILE:-/etc/kinly/kinly.env}
     environment:
       KINLY_HOST: 0.0.0.0
       PORT: "3000"
       KINLY_DATA_DIR: /data
-      # Only Caddy's fixed address may supply X-Forwarded-For.
-      KINLY_TRUSTED_PROXIES: 172.30.0.2
+      BETTER_AUTH_URL: https://${KINLY_DOMAIN:?Set KINLY_DOMAIN}
+      # Traefik has no fixed address, but only containers can reach the app.
+      KINLY_TRUSTED_PROXIES: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
       GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/google_calendar
+      GOOGLE_CALENDAR_ID: ${GOOGLE_CALENDAR_ID:?Set GOOGLE_CALENDAR_ID}
+      # Empty switches Pip off. Prices and defaults: docs/pip-usage.md
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      PIP_MONTHLY_BUDGET_USD: ${PIP_MONTHLY_BUDGET_USD:-}
+      PIP_RESERVE_CHAT_USD: ${PIP_RESERVE_CHAT_USD:-}
+      PIP_RESERVE_DOCUMENT_USD: ${PIP_RESERVE_DOCUMENT_USD:-}
+      PIP_RATE_INPUT_USD: ${PIP_RATE_INPUT_USD:-}
+      PIP_RATE_OUTPUT_USD: ${PIP_RATE_OUTPUT_USD:-}
+      PIP_RATE_CACHE_WRITE_USD: ${PIP_RATE_CACHE_WRITE_USD:-}
+      PIP_RATE_CACHE_READ_USD: ${PIP_RATE_CACHE_READ_USD:-}
     secrets: [google_calendar]
     volumes:
       - kinly-data:/data
     tmpfs:
       - /tmp:size=64m,mode=1777
-    networks:
-      kinly: { ipv4_address: 172.30.0.3 }
+    networks: [default, traefik]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=${TRAEFIK_NETWORK}
+      - traefik.http.routers.kinly.rule=Host(`${KINLY_DOMAIN}`)
+      - traefik.http.routers.kinly.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
+      - traefik.http.routers.kinly.tls=true
+      - traefik.http.routers.kinly.tls.certresolver=${TRAEFIK_CERTRESOLVER:?Set TRAEFIK_CERTRESOLVER}
+      - traefik.http.routers.kinly.middlewares=kinly-compress
+      - traefik.http.middlewares.kinly-compress.compress=true
+      - traefik.http.services.kinly.loadbalancer.server.port=3000
     stop_grace_period: 60s
     mem_limit: 768m
     pids_limit: 256
@@ -39,34 +58,10 @@ services:
       driver: local
       options: { max-size: 10m, max-file: "5" }
 
-  caddy:
-    <<: *hardening
-    image: caddy:2.10-alpine
-    restart: unless-stopped
-    cap_add: [NET_BIND_SERVICE]
-    depends_on:
-      app: { condition: service_healthy }
-    ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
-    environment:
-      KINLY_DOMAIN: ${KINLY_DOMAIN:?set KINLY_DOMAIN in /etc/kinly/compose.env}
-      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in /etc/kinly/compose.env}
-    volumes:
-      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy-data:/data
-      - caddy-config:/config
-    tmpfs:
-      - /tmp:size=16m
-    networks:
-      kinly: { ipv4_address: 172.30.0.2 }
-    logging: *logs
-
-  # One-shot job, never started by `up`: deploy/kinly-compose run --rm backup
+  # One-shot job, never started by `up`: docker compose run --rm backup
   backup:
     <<: *hardening
-    image: kinly:${KINLY_TAG:-current}
+    image: ${KINLY_IMAGE:-ghcr.io/florivdg/family-hub}:${KINLY_TAG:-latest}
     profiles: [tools]
     entrypoint: ["bun", "deploy/backup.ts"]
     command: ["create"]
@@ -74,7 +69,7 @@ services:
       KINLY_DATA_DIR: /data
       KINLY_BACKUP_DIR: /backups
       KINLY_BACKUP_KEY_FILE: /run/secrets/backup_key
-      KINLY_APP_HEALTH_URL: http://app:3000/healthz
+      KINLY_APP_HEALTH_URL: http://kinly:3000/healthz
       KINLY_BACKUP_KEEP_DAILY: ${KINLY_BACKUP_KEEP_DAILY:-14}
       KINLY_BACKUP_KEEP_MONTHLY: ${KINLY_BACKUP_KEEP_MONTHLY:-6}
     secrets: [backup_key]
@@ -83,7 +78,9 @@ services:
       - ${KINLY_BACKUP_HOST_DIR:-/var/backups/kinly}:/backups
     tmpfs:
       - /tmp:size=512m,mode=1777
-    networks: [kinly]
+    networks: [default]
+    labels:
+      - traefik.enable=false
     logging: *logs
 
 secrets:
@@ -94,15 +91,11 @@ secrets:
 
 volumes:
   kinly-data:
-  caddy-data:
-  caddy-config:
 
 networks:
-  kinly:
-    # Without IPv6 here, Docker hides every IPv6 visitor behind the gateway
-    # address and they would all share one login rate limit.
-    enable_ipv6: ${KINLY_IPV6:-true}
-    ipam:
-      config:
-        - subnet: 172.30.0.0/24
-        - subnet: fd6b:696e:6c79::/64
+  # Kinly and the backup job only.
+  default:
+  # Network of the existing Traefik.
+  traefik:
+    name: ${TRAEFIK_NETWORK:?Set TRAEFIK_NETWORK}
+    external: true
