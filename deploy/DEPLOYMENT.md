@@ -1,6 +1,6 @@
 # Kinly mit Komodo und Traefik betreiben
 
-Kinly läuft als Komodo-Stack hinter dem vorhandenen Traefik unter `kinly.flori.cloud`:
+Kinly läuft als Komodo-Stack hinter dem vorhandenen Traefik unter `kinly.example.com`:
 
 - **CI** prüft jeden Push auf `main` und veröffentlicht danach das Image `ghcr.io/florivdg/family-hub`.
 - **Komodo** klont das Repository, holt das Image und startet den Dienst **kinly**. Er veröffentlicht keinen Port.
@@ -20,7 +20,7 @@ Die App sieht den Backup-Schlüssel nie, und im Backup-Verzeichnis liegt nur Chi
 
 ## 1. Voraussetzungen prüfen
 
-- **DNS:** `kinly.flori.cloud` muss direkt auf den Server zeigen. In Cloudflare den Eintrag auf „DNS only“ (graue Wolke) stellen. Mit aktivem Proxy sieht Traefik nur Adressen von Cloudflare. Dann teilen sich fremde Besucher das Anmeldelimit, und Cloudflare kann alle Familiendaten im Klartext mitlesen.
+- **DNS:** `kinly.example.com` muss direkt auf den Server zeigen. In Cloudflare den Eintrag auf „DNS only“ (graue Wolke) stellen. Mit aktivem Proxy sieht Traefik nur Adressen von Cloudflare. Dann teilen sich fremde Besucher das Anmeldelimit, und Cloudflare kann alle Familiendaten im Klartext mitlesen.
 - **Traefik:** Netzwerk, Entrypoint und Zertifikats-Resolver müssen zu den Werten im Stack passen. Vorgabe sind `traefik_system_traefik`, `websecure` und `le`. Am Entrypoint dürfen weder `forwardedHeaders.insecure` noch `forwardedHeaders.trustedIPs` gesetzt sein, sonst können Besucher ihre Adresse für das Anmeldelimit selbst wählen.
 - **Traefik-Netz:** Jeder Container darin erreicht Kinly direkt. Nur vertrauenswürdige Dienste gehören in dieses Netz. Hat der Server eine IPv6-Adresse im DNS, braucht das Netz ebenfalls IPv6. `docker network inspect traefik_system_traefik --format '{{.EnableIPv6}}'` sollte dann `true` ausgeben. Andernfalls erscheinen alle IPv6-Besucher unter derselben Gateway-Adresse. Ohne IPv6 im Netz den AAAA-Eintrag weglassen.
 
@@ -43,14 +43,14 @@ Der Container läuft als Benutzer `bun` (UID 1000). Deshalb gehören ihm die Dat
 
 ## 3. Stack in Komodo anlegen
 
-1. **Zugänge** (Settings → Providers): Der Git-Token für `github.com` braucht Lesezugriff auf `florivdg/family-hub`, der Token für `ghcr.io` das Recht `read:packages`. Repository und Image sind privat.
+1. **Zugänge:** Repository und Image sind öffentlich, Komodo braucht dafür keine Tokens. Bei einem privaten Fork unter Settings → Providers einen Git-Token mit Lesezugriff und einen Token für `ghcr.io` mit `read:packages` hinterlegen und beide Konten im Stack eintragen.
 2. **Variable** (Settings → Variables): `KINLY_ANTHROPIC_API_KEY` anlegen und als geheim markieren. Fehlt sie, übernimmt Komodo den Platzhalter wörtlich als Schlüssel. Ohne Pip stattdessen `ANTHROPIC_API_KEY=` im Stack leer lassen.
-3. **Stack:** [kinly.toml](komodo/kinly.toml) über einen Resource Sync einlesen oder die Werte in das Formular übertragen. `server` und `GOOGLE_CALENDAR_ID` eintragen und die Traefik-Namen prüfen.
+3. **Stack:** [kinly.toml](komodo/kinly.toml) über einen Resource Sync einlesen oder die Werte in das Formular übertragen. `server`, `KINLY_DOMAIN` und `GOOGLE_CALENDAR_ID` eintragen und die Traefik-Namen prüfen. Eigene Werte nur in Komodo ändern, nicht im öffentlichen Repository.
 4. Warten, bis die CI für `main` durchgelaufen ist, dann **Deploy** auslösen.
 
 Bei jedem Deployment macht Komodo Folgendes:
 
-1. Es holt den aktuellen Stand von `main` und meldet sich bei `ghcr.io` an.
+1. Es holt den aktuellen Stand von `main`.
 2. Es erstellt ein verschlüsseltes Backup (`pre_deploy`). Schlägt das fehl, bricht das Deployment ab und die laufende Version bleibt unverändert. Vor dem ersten Deployment gibt es noch nichts zu sichern.
 3. Es holt das neue Image, startet die App neu und wartet, bis sie gesund ist (`--wait`).
 
@@ -61,7 +61,7 @@ Für die übrigen Befehle auf dem Server diese Hilfsfunktion verwenden. Den Pfad
 ```sh
 kinly() { sudo docker compose -f /etc/komodo/stacks/kinly/compose.yaml "$@"; }
 kinly ps
-curl -fsS https://kinly.flori.cloud/healthz
+curl -fsS https://kinly.example.com/healthz
 ```
 
 Den ersten Elternzugang legt man im Container an:

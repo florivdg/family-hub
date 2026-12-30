@@ -1,24 +1,21 @@
 # Komodo stack for Kinly. Import it with a Resource Sync or copy the values
-# into the stack form. See deploy/DEPLOYMENT.md.
+# into the stack form, then replace the example values there. This repository is
+# public, so keep your own values out of it. See deploy/DEPLOYMENT.md.
 [[stack]]
 name = "kinly"
 [stack.config]
-# Name of the server in Komodo that runs Traefik for flori.cloud.
+# Name of the server in Komodo that also runs Traefik.
 server = "CHANGE-ME"
 # Volume and container names (kinly_kinly-data, kinly-kinly-1) depend on it.
 project_name = "kinly"
 
-# compose.yaml comes from the repository. It is private, so the account needs
-# a token with read access to its contents.
+# compose.yaml comes from the repository. Repository and image are public. A
+# private fork also needs git_account, registry_provider and registry_account.
 git_provider = "github.com"
-git_account = "florivdg"
 repo = "florivdg/family-hub"
 branch = "main"
 file_paths = ["compose.yaml"]
 
-# The image is private too: a classic token with read:packages.
-registry_provider = "ghcr.io"
-registry_account = "florivdg"
 auto_pull = true
 # Show new images, but deploy only on purpose. A push must not deploy, because
 # CI publishes the image minutes later.
@@ -37,7 +34,7 @@ pre_deploy.command = "docker compose run --rm --no-deps backup create update"
 # Without Pip, leave ANTHROPIC_API_KEY empty.
 environment = """
 KINLY_TAG=latest
-KINLY_DOMAIN=kinly.flori.cloud
+KINLY_DOMAIN=kinly.example.com
 
 TRAEFIK_NETWORK=traefik_system_traefik
 TRAEFIK_ENTRYPOINT=websecure
