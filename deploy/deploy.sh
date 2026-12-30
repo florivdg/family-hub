@@ -23,6 +23,17 @@ switch_to() {
     --connect-timeout 4 --max-time 8 --retry 10 --retry-delay 4 --retry-all-errors \
     "https://$domain/healthz" | grep -qx ok
 }
+check_origin() {
+  # A mismatch passes every health check, but the app then rejects all logins.
+  config="$(KINLY_TAG="$1" "$COMPOSE" config app caddy)" || return 1
+  value() { printf '%s\n' "$config" | sed -n "s/^ *$1: *//p" | tr -d "\"'" | sed -n 1p; }
+  origin="$(value BETTER_AUTH_URL)"
+  domain="$(value KINLY_DOMAIN)"
+  [ "$origin" = "https://$domain" ] && return 0
+  echo "BETTER_AUTH_URL in kinly.env is '$origin', but KINLY_DOMAIN in" >&2
+  echo "compose.env needs 'https://$domain'. Nothing was changed." >&2
+  return 1
+}
 record() {
   # $1 becomes current, $2 the rollback target.
   printf '%s\n' "$1" > "$STATE_DIR/release.tmp" && mv "$STATE_DIR/release.tmp" "$STATE_DIR/release"
@@ -45,6 +56,7 @@ if [ -n "$changes" ]; then
   exit 1
 fi
 tag="$(git rev-parse --short=12 HEAD)"
+check_origin "$tag"
 if ! docker image inspect "kinly:$tag" >/dev/null 2>&1; then
   echo "Building kinly:$tag"
   docker build --pull -t "kinly:$tag" .

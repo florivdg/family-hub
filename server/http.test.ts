@@ -35,6 +35,23 @@ test("the local HTTP server enforces the app origin, protects photos and forward
   expect(result.headers.get("cache-control")).toContain("no-store");
 });
 
+test("only hashed assets are cached, a missing one never is", async () => {
+  const origin = "https://kinly.example.com";
+  const handle = httpHandler({
+    origin,
+    local: false,
+    files: new Set(["assets/app-1a2b.js", "theme.js"]),
+    index: "<html>Kinly</html>",
+    signedIn: async () => false,
+    api: async () => new Response(),
+  });
+  const cache = async (path: string) =>
+    (await handle(new Request(origin + path))).headers.get("cache-control");
+  expect(await cache("/assets/app-1a2b.js")).toContain("immutable");
+  expect(await cache("/theme.js")).toBe("no-cache");
+  expect(await cache("/assets/old-9f9f.js")).toBe("no-store");
+});
+
 test("behind a proxy only the configured proxy may supply the client IP", async () => {
   const origin = "https://kinly.example.com";
   const handle = httpHandler({

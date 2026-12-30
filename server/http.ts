@@ -137,7 +137,14 @@ export function httpHandler({
     const name = pathname.slice(1);
     if (name === "sw.js" || name === "manifest.webmanifest") return pwaFile(name, files);
     if (name !== "index.html" && files.has(name))
-      return new Response(Bun.file("dist/" + name));
+      return new Response(Bun.file("dist/" + name), {
+        // Vite puts a content hash into every name below assets/.
+        headers: {
+          "Cache-Control": name.startsWith("assets/")
+            ? "public, max-age=31536000, immutable"
+            : "no-cache",
+        },
+      });
     return new Response(index, {
       headers: {
         "Content-Type": "text/html; charset=utf-8",

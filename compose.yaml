@@ -99,6 +99,10 @@ volumes:
 
 networks:
   kinly:
+    # Without IPv6 here, Docker hides every IPv6 visitor behind the gateway
+    # address and they would all share one login rate limit.
+    enable_ipv6: ${KINLY_IPV6:-true}
     ipam:
       config:
         - subnet: 172.30.0.0/24
+        - subnet: fd6b:696e:6c79::/64

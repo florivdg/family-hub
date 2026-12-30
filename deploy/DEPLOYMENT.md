@@ -22,8 +22,18 @@ Die App sieht den Backup-Schlüssel nie, und im Backup-Verzeichnis liegt nur Chi
 
 Voraussetzungen sind Debian 12 oder Ubuntu 24.04 mit curl, OpenSSL, Docker Engine und dem Compose-Plugin, eine Domain mit A/AAAA-Eintrag auf den VPS und eine Firewall, die nur 22, 80 und 443 (TCP und UDP) öffnet.
 
+Das Repository ist privat. Der Server bekommt deshalb einen eigenen Deploy-Key, der nur lesen darf:
+
 ```sh
-sudo git clone <repo-url> /opt/kinly
+sudo ssh-keygen -t ed25519 -N '' -f /root/.ssh/kinly_deploy
+sudo cat /root/.ssh/kinly_deploy.pub
+```
+
+Die Ausgabe auf GitHub unter „Settings → Deploy keys“ ohne Schreibrechte eintragen. Danach:
+
+```sh
+sudo git clone -c core.sshCommand='ssh -i /root/.ssh/kinly_deploy' \
+  git@github.com:<konto>/<repository>.git /opt/kinly
 sudo install -d -m 0700 /etc/kinly
 sudo install -d -m 0700 -o 1000 -g 1000 /var/backups/kinly
 ```
@@ -37,8 +47,11 @@ Der Container läuft als Benutzer `bun` (UID 1000). Deshalb gehört ihm das Back
 ```sh
 BETTER_AUTH_URL=https://kinly.example.de
 GOOGLE_CALENDAR_ID=...@group.calendar.google.com
-ANTHROPIC_API_KEY=sk-ant-...   # leer lassen, wenn Pip aus sein soll
+# Ohne Pip die folgende Zeile weglassen.
+ANTHROPIC_API_KEY=sk-ant-...
 ```
+
+Kommentare immer in eine eigene Zeile schreiben. Hinter einem leeren Wert liest Docker Compose den Kommentar sonst als Wert.
 
 `/etc/kinly/compose.env` enthält die Einstellungen für Compose selbst:
 
@@ -48,6 +61,8 @@ ACME_EMAIL=admin@example.de
 # optional:
 # KINLY_BACKUP_KEEP_DAILY=14
 # KINLY_BACKUP_KEEP_MONTHLY=6
+# nur, wenn IPv6 auf dem Server abgeschaltet ist:
+# KINLY_IPV6=false
 ```
 
 Danach kommen der Google-Dienstkontoschlüssel und der Backup-Schlüssel dazu:
@@ -73,7 +88,7 @@ sudo deploy/deploy.sh
 
 `deploy.sh` geht so vor:
 
-1. Es bricht ab, wenn der Checkout uncommittete Änderungen hat.
+1. Es bricht ab, wenn der Checkout uncommittete Änderungen hat oder `BETTER_AUTH_URL` nicht zu `KINLY_DOMAIN` passt. In diesem Fall wäre die App zwar erreichbar, würde aber jede Anmeldung ablehnen.
 2. Es baut das Image `kinly:<commit>`, sofern es noch nicht lokal vorliegt.
 3. Bei einer bestehenden Installation prüft es das bisherige Image und erstellt vor dem Wechsel ein Backup, auch bei gestoppter App. Schlägt das fehl, bricht das Deployment ab.
 4. Es erstellt App und Caddy neu und wartet bis zu 120 Sekunden auf die Container. Anschließend prüft curl den HTTPS-Aufruf von `/healthz` über Caddy mit Zertifikatsprüfung. Erst nach erfolgreicher Prüfung wird die neue Version als aktiv vermerkt.
@@ -100,7 +115,15 @@ Die Profilnummer vor dem Anlegen anhand der Liste prüfen. Das Passwort nur am v
 
 ## 4. Update und Rollback
 
-Ein Update besteht aus `git pull` und einem erneuten `sudo deploy/deploy.sh`.
+Ein Update besteht aus zwei Befehlen:
+
+```sh
+cd /opt/kinly
+sudo git pull --ff-only
+sudo deploy/deploy.sh
+```
+
+Mit jedem Update wachsen Docker-Images und Build-Cache. Den Platzbedarf zeigt `sudo docker system df`. `sudo docker builder prune` leert den Build-Cache. Alte Images einzeln mit `sudo docker image rm kinly:<tag>` löschen, die Tags aus `release` und `release.previous` aber behalten. Kein `docker system prune -a` verwenden, das entfernt auch das Image für den Rollback.
 
 Für einen manuellen Rollback auf die vorherige Version:
 
@@ -203,7 +226,7 @@ sudo deploy/kinly-compose run --rm --no-deps backup restore /backups/<datei>.kba
 ## 7. Sicherheit im Überblick
 
 - **Netz:** Nur Caddy veröffentlicht Ports. Die App lauscht im Container auf `0.0.0.0:3000`, ist aber nur über das interne Docker-Netz erreichbar.
-- **Client-IP:** Caddy ersetzt jedes `X-Forwarded-For`, das ein Client mitschickt, durch die echte Gegenstelle. Die App übernimmt diesen Header nur, wenn die Verbindung von Caddys fester Adresse `172.30.0.2` kommt (`KINLY_TRUSTED_PROXIES`), und auch dann nur den letzten Eintrag. Von allen anderen Gegenstellen gilt die Socket-Adresse, also kann sich niemand im Rate-Limiting eine fremde IP zulegen. Lokal (`bun run local`) zählt wie bisher immer die Socket-Adresse.
+- **Client-IP:** Caddy ersetzt jedes `X-Forwarded-For`, das ein Client mitschickt, durch die echte Gegenstelle. Die App übernimmt diesen Header nur, wenn die Verbindung von Caddys fester Adresse `172.30.0.2` kommt (`KINLY_TRUSTED_PROXIES`), und auch dann nur den letzten Eintrag. Von allen anderen Gegenstellen gilt die Socket-Adresse, also kann sich niemand im Rate-Limiting eine fremde IP zulegen. Das Docker-Netz hat dafür auch IPv6, sonst erschienen alle IPv6-Besucher unter derselben Gateway-Adresse. Lokal (`bun run local`) zählt wie bisher immer die Socket-Adresse.
 - **Header:** Die App setzt `Content-Security-Policy`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` und `Cross-Origin-Opener-Policy`. Caddy ergänzt HSTS.
 - **Container:** Das Root-Dateisystem ist schreibgeschützt, alle Capabilities sind entfernt, `no-new-privileges` ist gesetzt und der Prozess läuft ohne Root-Rechte als `bun`. Dazu kommen Speicher- und PID-Limits und rotierte Logs.
 - **Healthcheck:** `/healthz` antwortet nur mit `ok` (200) oder `unavailable` (503). Dafür prüft Kinly das Schema beider Datenbanken. Die Prüfung umfasst keine externen Dienste. Docker, `deploy.sh` und Caddy verwenden ihn.

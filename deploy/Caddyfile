@@ -13,7 +13,8 @@
 	request_body {
 		max_size 1MB
 	}
-	reverse_proxy app:3000 {
+	# IPv4 only: the app trusts exactly Caddy's fixed IPv4 address.
+	reverse_proxy tcp4/app:3000 {
 		health_uri /healthz
 		health_interval 30s
 	}

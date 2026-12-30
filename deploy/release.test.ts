@@ -28,12 +28,21 @@ function rehearsal() {
    case "$*" in
      *"backup create "*) test "$FAILURE" != backup;;
      *" printenv KINLY_DOMAIN") echo kinly.example.test;;
+     *" config app caddy")
+       echo "      BETTER_AUTH_URL: $ORIGIN"
+       echo "      KINLY_DOMAIN: kinly.example.test";;
      *" up "*) test "$KINLY_TAG" != "$FAILURE";;
    esac;;
  *) exit 2;;
  esac`,
   );
-  function deploy(rev: string, failure = "", rollback = false, changes = "") {
+  function deploy(
+    rev: string,
+    failure = "",
+    rollback = false,
+    changes = "",
+    origin = "https://kinly.example.test",
+  ) {
     const proc = Bun.spawnSync({
       cmd: ["sh", join(import.meta.dir, "deploy.sh"), ...(rollback ? ["rollback"] : [])],
       env: {
@@ -42,6 +51,7 @@ function rehearsal() {
         REV: rev,
         CHANGES: changes,
         FAILURE: failure,
+        ORIGIN: origin,
       },
       stdout: "pipe",
       stderr: "pipe",
@@ -62,6 +72,8 @@ test("a failed backup blocks switching and failed health checks roll back", () =
   using f = rehearsal();
   expect(f.deploy("alpha", "", false, "?? extra")).toBe(1);
   expect(existsSync(f.path("release"))).toBeFalse();
+  expect(f.deploy("alpha", "", false, "", "https://www.example.test")).toBe(1);
+  expect(f.read("log")).not.toMatch(/^build| up /m);
   expect(f.deploy("alpha")).toBe(0);
   expect(f.read("release")).toBe("alpha");
   expect(f.deploy("beta", "backup")).not.toBe(0);
